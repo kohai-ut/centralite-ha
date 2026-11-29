@@ -54,7 +54,9 @@
           "add_device": "Add a device",
           "add_batch": "Add several devices",
           "change_device": "Change a device between dimmer and on/off",
-          "remove_device": "Remove a device"
+          "remove_device": "Remove a device",
+          "remove_button": "Remove a keypad button",
+          "remove_scene": "Remove a scene"
         }
       },
       "settings": {
@@ -120,10 +122,10 @@
         }
       },
       "remove_confirm": {
-        "title": "Remove device {device}",
+        "title": "Remove {device}",
         "description": "These entities will be deleted from Home Assistant, along with their history and any settings you gave them:\n\n{entities}\n\nAutomations, Node-RED flows and dashboards that use them will stop working.",
         "data": {
-          "confirm": "Remove this device"
+          "confirm": "Remove it from Home Assistant"
         }
       },
       "change_type": {
@@ -131,6 +133,20 @@
         "description": "The current type is selected. The light keeps its entity ID and settings; only whether brightness is offered changes.",
         "data": {
           "device_type": "Type"
+        }
+      },
+      "remove_button": {
+        "title": "Remove a keypad button",
+        "description": "Choose a button to stop showing in Home Assistant. The rest of its device stays. Each entry is the Device ID, the device name and the button number. Nothing changes on the JetStream system itself.",
+        "data": {
+          "button": "Button"
+        }
+      },
+      "remove_scene": {
+        "title": "Remove a scene",
+        "description": "Choose a scene to remove from Home Assistant. Each entry is the scene number and name. Nothing changes on the JetStream system itself.",
+        "data": {
+          "scene": "Scene"
         }
       }
     },
@@ -149,7 +165,8 @@
       "not_loaded": "The integration isn't running for this bridge. Reload it and try again.",
       "bridge_disabled": "The bridge device is disabled. Enable it first, then try again.",
       "device_list_changed": "The device list changed while this window was open. Nothing was saved; open Configure again.",
-      "no_devices": "No JetStream devices are set up yet."
+      "no_devices": "No JetStream devices are set up yet.",
+      "nothing_to_remove": "There is nothing of that kind to remove."
     }
   },
   "issues": {
@@ -202,6 +219,11 @@
       },
       "scene": {
         "name": "Scene {id}"
+      }
+    },
+    "sensor": {
+      "device_id": {
+        "name": "Device ID"
       }
     }
   },

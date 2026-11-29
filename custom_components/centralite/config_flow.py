@@ -59,6 +59,8 @@ from .jetstream_devices import (
     is_per_device,
     merge_additions,
     parse_batch,
+    remove_button,
+    remove_scene,
     remove_unit,
     unit_addresses,
     unit_name,
@@ -435,7 +437,8 @@ class CentraliteOptionsFlow(OptionsFlow):
     def __init__(self) -> None:
         super().__init__()
         self._pending: list[DeviceAddition] = []
-        self._removing: int | None = None
+        # What the remove steps are about to delete: (kind, numbers).
+        self._removing: tuple[str, tuple[int, ...]] | None = None
         self._changing: int | None = None
 
     async def async_step_init(
@@ -452,6 +455,8 @@ class CentraliteOptionsFlow(OptionsFlow):
                         "add_batch",
                         "change_device",
                         "remove_device",
+                        "remove_button",
+                        "remove_scene",
                     ],
                 )
             # A JetStream entry still on the single-bridge layout can move to
@@ -678,26 +683,90 @@ class CentraliteOptionsFlow(OptionsFlow):
             },
         )
 
-    async def async_step_remove_device(
-        self, user_input: dict[str, Any] | None = None
+    def _pick_to_remove(
+        self,
+        step_id: str,
+        field: str,
+        kind: str,
+        choices: list[tuple[str, str]],
     ) -> ConfigFlowResult:
-        addresses = unit_addresses(self.config_entry.data)
-        if not addresses:
-            return self.async_abort(reason="no_devices")
-        if user_input is not None:
-            self._removing = int(user_input["device"])
-            return await self.async_step_remove_confirm()
+        """One dropdown of things that can be removed; empty aborts."""
+        if not choices:
+            return self.async_abort(reason="nothing_to_remove")
         schema = vol.Schema(
             {
-                vol.Required("device"): SelectSelector(
+                vol.Required(field): SelectSelector(
                     SelectSelectorConfig(
-                        options=self._device_options(addresses),
+                        options=[
+                            {"value": value, "label": label}
+                            for value, label in choices
+                        ],
                         mode=SelectSelectorMode.DROPDOWN,
                     )
                 )
             }
         )
-        return self.async_show_form(step_id="remove_device", data_schema=schema)
+        return self.async_show_form(step_id=step_id, data_schema=schema)
+
+    async def async_step_remove_device(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            self._removing = ("unit", (int(user_input["device"]),))
+            return await self.async_step_remove_confirm()
+        addresses = unit_addresses(self.config_entry.data)
+        return self._pick_to_remove(
+            "remove_device",
+            "device",
+            "unit",
+            [(o["value"], o["label"]) for o in self._device_options(addresses)],
+        )
+
+    async def async_step_remove_button(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Stop exposing one keypad button; the rest of its device stays."""
+        if user_input is not None:
+            device, _, button = user_input["button"].partition(".")
+            self._removing = ("button", (int(device), int(button)))
+            return await self.async_step_remove_confirm()
+        entry = self.config_entry
+        pairs = sorted(
+            (pair[0], pair[1])
+            for pair in entry.data.get(CONF_BUTTON_IDS, [])
+            if isinstance(pair, (list, tuple)) and len(pair) == 2
+        )
+        return self._pick_to_remove(
+            "remove_button",
+            "button",
+            "button",
+            [
+                (
+                    f"{idx}.{button}",
+                    f"{idx:03d} {unit_name(entry.options, idx) or ''}".strip()
+                    + f" \u00b7 {button}",
+                )
+                for idx, button in pairs
+            ],
+        )
+
+    async def async_step_remove_scene(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            self._removing = ("scene", (int(user_input["scene"]),))
+            return await self.async_step_remove_confirm()
+        entry = self.config_entry
+        names = entry.options.get(OPT_SCENE_NAMES, {})
+        return self._pick_to_remove(
+            "remove_scene",
+            "scene",
+            "scene",
+            [
+                (str(idx), f"{idx:03d} {names.get(str(idx), '')}".strip())
+                for idx in sorted(entry.data.get(CONF_SCENE_IDS, []))
+            ],
+        )
 
     def _unit_entity_rows(self, idx: int) -> list[Any]:
         """Registry rows of every entity that belongs to one unit address."""
@@ -705,7 +774,7 @@ class CentraliteOptionsFlow(OptionsFlow):
 
         entry = self.config_entry
         registry = er.async_get(self.hass)
-        tails = (f"_load_{idx:03d}",)
+        tails = (f"_load_{idx:03d}", f"_unit_id_{idx:03d}")
         marks = tuple(
             f"_button_{kind}_{idx:03d}_" for kind in ("event", "press", "hold")
         )
@@ -716,35 +785,81 @@ class CentraliteOptionsFlow(OptionsFlow):
             and (row.unique_id.endswith(tails) or any(m in row.unique_id for m in marks))
         ]
 
+    def _removal_plan(
+        self,
+    ) -> tuple[str, list[Any], dict[str, Any], dict[str, Any], int | None]:
+        """Label, entity rows, new data, new options and any unit that goes.
+
+        Raises DeviceEditError when the thing is no longer configured.
+        """
+        from homeassistant.helpers import entity_registry as er
+
+        entry = self.config_entry
+        assert self._removing is not None
+        kind, ids = self._removing
+        registry = er.async_get(self.hass)
+        rows = er.async_entries_for_config_entry(registry, entry.entry_id)
+
+        if kind == "unit":
+            (idx,) = ids
+            data, options = remove_unit(entry.data, entry.options, idx)
+            label = f"{idx:03d} {unit_name(entry.options, idx) or ''}".strip()
+            return label, self._unit_entity_rows(idx), data, options, idx
+
+        if kind == "button":
+            idx, button = ids
+            data, options = remove_button(entry.data, entry.options, idx, button)
+            label = (
+                f"{idx:03d} {unit_name(entry.options, idx) or ''}".strip()
+                + f" \u00b7 {button}"
+            )
+            if idx not in unit_addresses(data):
+                # A keypad's last button: nothing of the unit remains.
+                return label, self._unit_entity_rows(idx), data, options, idx
+            wanted = {
+                f"{entry.entry_id}_button_{part}_{idx:03d}_{button:02d}"
+                for part in ("event", "press", "hold")
+            }
+            doomed = [r for r in rows if r.platform == DOMAIN and r.unique_id in wanted]
+            return label, doomed, data, options, None
+
+        (idx,) = ids
+        data, options = remove_scene(entry.data, entry.options, idx)
+        name = entry.options.get(OPT_SCENE_NAMES, {}).get(str(idx), "")
+        wanted_id = f"{entry.entry_id}_scene_{idx:03d}"
+        doomed = [r for r in rows if r.platform == DOMAIN and r.unique_id == wanted_id]
+        return f"{idx:03d} {name}".strip(), doomed, data, options, None
+
     async def async_step_remove_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Show what will be deleted; delete only on an explicit yes."""
         from homeassistant.helpers import device_registry as dr
         from homeassistant.helpers import entity_registry as er
 
         from .jetstream_devices import unit_identifier
 
         entry = self.config_entry
-        idx = self._removing
-        if idx is None:
-            return await self.async_step_remove_device()
-        rows = self._unit_entity_rows(idx)
+        if self._removing is None:
+            return self.async_abort(reason="device_list_changed")
+        try:
+            label, rows, data, options, gone_unit = self._removal_plan()
+        except DeviceEditError:
+            return self.async_abort(reason="device_list_changed")
+
         errors: dict[str, str] = {}
         if user_input is not None:
             if user_input.get("confirm"):
-                try:
-                    data, options = remove_unit(entry.data, entry.options, idx)
-                except DeviceEditError:
-                    return self.async_abort(reason="device_list_changed")
                 registry = er.async_get(self.hass)
                 for row in rows:
                     registry.async_remove(row.entity_id)
-                dev_reg = dr.async_get(self.hass)
-                device = dev_reg.async_get_device_by_identifier(
-                    unit_identifier(entry.entry_id, idx), entry.entry_id
-                )
-                if device is not None:
-                    dev_reg.async_remove_device(device.id)
+                if gone_unit is not None:
+                    dev_reg = dr.async_get(self.hass)
+                    device = dev_reg.async_get_device_by_identifier(
+                        unit_identifier(entry.entry_id, gone_unit), entry.entry_id
+                    )
+                    if device is not None:
+                        dev_reg.async_remove_device(device.id)
                 return self._save_devices(data, options)
             errors["confirm"] = "confirm_required"
 
@@ -755,7 +870,7 @@ class CentraliteOptionsFlow(OptionsFlow):
             ),
             errors=errors,
             description_placeholders={
-                "device": f"{idx:03d} {unit_name(entry.options, idx) or ''}".strip(),
+                "device": label,
                 "entities": _markdown_list([row.entity_id for row in rows]),
             },
         )

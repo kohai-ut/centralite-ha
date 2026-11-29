@@ -55,11 +55,18 @@ After moving, **Configure** offers:
 - **Add a device**: the Device ID from JetStream Designer, its type (dimmer, on/off switch, keypad only) and which buttons to add. You can queue several before saving.
 - **Add several devices**: one per line, for example `81, dimmer, 1, 3`.
 - **Change a device** between dimmer and on/off.
+- **Remove a keypad button** or **Remove a scene**, to stop showing one in Home Assistant.
 - **Remove a device**, after a confirmation listing what will be deleted. **Delete** in the Device info card on a device's own page does the same.
 
 If you remove a device and later add the same Device ID again, Home Assistant gives its entities their earlier entity IDs back, so anything that used them works again. The device itself is new: it takes the name you enter, or "Device NNN" if you enter none, and its area and any settings you gave the old entities are not restored.
 
 A device must already be programmed in JetStream Designer, with **Send T-Party** on and **Update Third Party** done on the bridge.
+
+## Finding the Device ID Home Assistant is using
+
+Each JetStream device page has a **Device ID** entry under Diagnostic. It is the number JetStream Designer shows as Device ID. If a system is reprogrammed and a device gets a different ID, this is where the old number shows.
+
+For the whole list at once, use **Download diagnostics** in the menu of the bridge entry (or of a device). The file lists every stored device, button and scene number with its name, and the last state seen. It contains no passwords or locations, only the serial port path and the names from your project.
 
 ## Lights that do not answer
 

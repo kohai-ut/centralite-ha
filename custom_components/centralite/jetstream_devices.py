@@ -21,10 +21,12 @@ from .const import (
     CONF_BUTTON_IDS,
     CONF_DISABLED_LOADS,
     CONF_LOAD_IDS,
+    CONF_SCENE_IDS,
     CONF_SYSTEM_TYPE,
     DOMAIN,
     OPT_LOAD_NAMES,
     OPT_NONDIMMABLE_LOADS,
+    OPT_SCENE_NAMES,
     OPT_SWITCH_NAMES,
     SYSTEM_JETSTREAM,
 )
@@ -287,5 +289,53 @@ def remove_unit(
             key: value
             for key, value in options[OPT_SWITCH_NAMES].items()
             if not key.startswith(prefix)
+        }
+    return new_data, new_options
+
+
+def remove_button(
+    data: Mapping[str, Any], options: Mapping[str, Any], idx: int, button: int
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """New entry data and options without one keypad button.
+
+    Only that button goes. A unit with a load keeps its light; a keypad whose
+    last button is removed is no longer a unit at all.
+    """
+    pairs = _button_pairs(data)
+    if (idx, button) not in pairs:
+        raise DeviceEditError("unknown_button")
+    new_data = dict(data)
+    new_data[CONF_BUTTON_IDS] = [
+        list(pair) for pair in sorted(pairs) if pair != (idx, button)
+    ]
+    new_options = dict(options)
+    if OPT_SWITCH_NAMES in options:
+        key = f"{idx:03d}.{button:02d}"
+        new_options[OPT_SWITCH_NAMES] = {
+            name_key: value
+            for name_key, value in options[OPT_SWITCH_NAMES].items()
+            if name_key != key
+        }
+    return new_data, new_options
+
+
+def remove_scene(
+    data: Mapping[str, Any], options: Mapping[str, Any], idx: int
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """New entry data and options without one scene.
+
+    Scene numbers and device numbers are separate ranges that can overlap;
+    this touches the scene lists only.
+    """
+    if idx not in data.get(CONF_SCENE_IDS, []):
+        raise DeviceEditError("unknown_scene")
+    new_data = dict(data)
+    new_data[CONF_SCENE_IDS] = [i for i in data[CONF_SCENE_IDS] if i != idx]
+    new_options = dict(options)
+    if OPT_SCENE_NAMES in options:
+        new_options[OPT_SCENE_NAMES] = {
+            key: value
+            for key, value in options[OPT_SCENE_NAMES].items()
+            if key != str(idx)
         }
     return new_data, new_options

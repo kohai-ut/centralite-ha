@@ -17,6 +17,8 @@ Version 3. JetStream changes how it appears in Home Assistant; Elegance is uncha
 - **Event and button entities for JetStream keypad buttons** ([#41](https://github.com/kohai-ut/centralite-ha/issues/41)). "Button N" records presses at the wall (a tap is a single press; a hold is a long press start and end; a double tap is two single presses). "Tap button N" presses the button from Home Assistant. "Hold button N", off by default, holds it for two seconds.
 - **Add, change and remove JetStream devices after setup** ([#42](https://github.com/kohai-ut/centralite-ha/issues/42), requested by @pgyrogear, whose patch supplied the batch format and two cases the plan had missed). From Configure: add a device, add several from a list, change a light between dimmer and on/off, or remove a device.
 - **Delete on a JetStream device's own page** removes that device, the same as Configure → Remove a device.
+- **Remove a keypad button** and **Remove a scene** from Configure (requested by @pgyrogear).
+- **Device ID shown on each JetStream device page**, as a diagnostic entity, and a **Download diagnostics** file listing every stored ID and name (need reported by @pgyrogear).
 - **Labels for the button device triggers.** The automation editor now shows "tapped", "pressed (JetStream: held)" and "released (JetStream: after a hold)" instead of raw words (reported by @pgyrogear).
 
 ### Changed

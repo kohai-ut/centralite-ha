@@ -142,7 +142,8 @@ async def test_per_device_keypad_only_unit_has_no_light(hass):
     assert unit is not None
     assert unit.name == "Device 044"  # nothing imported for it
     rows = er.async_entries_for_device(er.async_get(hass), unit.id)
-    assert sorted({r.domain for r in rows}) == ["button", "event"]
+    # No light; the sensor is the diagnostic Device ID.
+    assert sorted({r.domain for r in rows}) == ["button", "event", "sensor"]
 
 
 async def test_per_device_scenes_stay_on_the_bridge(hass):
