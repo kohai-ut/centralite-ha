@@ -1,6 +1,10 @@
 # JetStream re-import and changed Device IDs: design
 
-**Status: proposal for the owner's review. It authorises no implementation.**
+**Status: approved by the owner 2026-11-27 and built for v3.0** (PR #70 into `v3`, first shipped in `v3.0.0a3`). Owner decisions: devices missing from the file default to keep (Q3); ship in v3.0 (Q4).
+
+Differences from this document as built: pairing a replaced unit by hand (§4.3) is done with Configure → Change a device's ID, not on the comparison screen; buttons that are no longer in the file are kept, not dropped. Removing a button or scene, the Device ID sensor and diagnostics were built separately (PR #68).
+
+Originally: proposal for the owner's review.
 No external review was done. Not checked on hardware.
 
 **Goal:** when a JetStream system is reprogrammed, let the user bring Home Assistant back in line from the project file, keeping each device's entities, names, areas and history, including a device whose Device ID changed.
