@@ -173,6 +173,7 @@ A `send:` line with no `rx:` line after it means Home Assistant sent the command
 Once configured, **⋮ → Configure** on the integration:
 
 - **JetStream devices** — add a device, add several from a list, change a light between dimmer and on/off, or remove a device. See [Upgrading to v3](docs/UPGRADING_TO_V3.md#adding-changing-and-removing-devices).
+- **Reconfigure** (in the bridge entry's menu, JetStream only) — re-read the project file after the system has been reprogrammed. See [Upgrading to v3](docs/UPGRADING_TO_V3.md#after-the-jetstream-system-is-reprogrammed).
 - **Move to one device per JetStream unit** — shown for a JetStream bridge set up before v3. See [Upgrading to v3](docs/UPGRADING_TO_V3.md).
 
 - **Safety-net poll interval** — Elegance only: how often to do a full `^G` query as a fallback for loads not configured for push notifications (default 300s; `0` disables). JetStream has no bulk-state command, so this setting has no effect there; its light levels are read once after each connect (see Troubleshooting) and kept current by push events.

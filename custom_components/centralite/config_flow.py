@@ -65,8 +65,15 @@ from .jetstream_devices import (
     unit_addresses,
     unit_name,
 )
+from .jetstream_reimport import (
+    CONF_UNIT_MACS,
+    Comparison,
+    apply_comparison,
+    compare,
+    move_ids,
+)
 from .parsers.elg import parse_csv_ids, parse_elg
-from .parsers.jts import parse_jts
+from .parsers.jts import JtsConfig, parse_jts
 from .protocol.common import MAX_LOADS as ELEGANCE_MAX_LOADS
 from .protocol.common import MAX_SWITCHES as ELEGANCE_MAX_SWITCHES
 from .protocol.elegance import MAX_SCENES as ELEGANCE_MAX_SCENES
@@ -169,6 +176,7 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._data: dict[str, Any] = {}
         self._options: dict[str, Any] = {}
+        self._reimport: tuple[JtsConfig, Comparison] | None = None
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -213,6 +221,10 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     if not jts.loads and not jts.scenes:
                         raise ValueError("unrecognized import text")
                     jts_duplicates = jts.duplicates
+                    if jts.macs:
+                        self._data[CONF_UNIT_MACS] = {
+                            str(idx): mac for idx, mac in sorted(jts.macs.items())
+                        }
                     for idx, name in jts.loads.items():
                         load_ids.add(idx)
                         if name:
@@ -340,7 +352,9 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     def _report_duplicate_device_ids(
-        self, duplicates: dict[int, tuple[str, ...]]
+        self,
+        duplicates: dict[int, tuple[str, ...]],
+        entry: ConfigEntry | None = None,
     ) -> None:
         """Tell the user about Device IDs shared by several .jts records.
 
@@ -350,7 +364,8 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         Designer — so say which IDs and which names, as a Repairs notice that
         survives restarts, plus a log line.
         """
-        issue_id = f"jts_duplicate_ids_{self.unique_id}"
+        unique_id = entry.unique_id if entry is not None else self.unique_id
+        issue_id = f"jts_duplicate_ids_{unique_id}"
         if not duplicates:
             # A clean re-import for the same bridge clears an earlier notice.
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
@@ -411,6 +426,161 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         finally:
             await protocol.disconnect()
 
+    # --- Reconfigure: re-read the JetStream project file --------------------
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Paste the project file again; nothing changes until confirmed."""
+        entry = self._get_reconfigure_entry()
+        if entry.data.get(CONF_SYSTEM_TYPE) != SYSTEM_JETSTREAM:
+            return self.async_abort(reason="reconfigure_jetstream_only")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                jts = parse_jts(user_input.get("jts_text", "").strip())
+                if not jts.loads and not jts.scenes:
+                    raise ValueError("no devices or scenes in the file")
+            except ValueError:
+                errors["base"] = "jts_unreadable"
+            else:
+                self._reimport = (jts, compare(entry.data, entry.options, jts))
+                return await self.async_step_reimport_confirm()
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(
+                {vol.Required("jts_text"): _MULTILINE_SELECTOR}
+            ),
+            errors=errors,
+        )
+
+    async def async_step_reimport_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show every difference; apply only what is confirmed."""
+        from .jetstream_devices import DeviceEditError, unit_name
+        from .unit_registry import (
+            async_rekey_units,
+            async_remove_scene_row,
+            async_remove_unit_rows,
+        )
+
+        entry = self._get_reconfigure_entry()
+        if self._reimport is None:
+            return await self.async_step_reconfigure()
+        jts, diff = self._reimport
+        options = entry.options
+        scene_names = options.get(OPT_SCENE_NAMES, {})
+
+        def unit(idx: int, name: str | None = None) -> str:
+            shown = name if name is not None else unit_name(options, idx)
+            return f"{idx:03d} {shown or ''}".strip()
+
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if not user_input.get("confirm"):
+                errors["confirm"] = "confirm_required"
+            else:
+                remove_units = {int(i) for i in user_input.get("remove_units", [])}
+                remove_scenes = {int(i) for i in user_input.get("remove_scenes", [])}
+                try:
+                    data, new_options = apply_comparison(
+                        entry.data,
+                        options,
+                        jts,
+                        diff,
+                        remove_units=remove_units,
+                        remove_scenes=remove_scenes,
+                        take_names=bool(user_input.get("take_names")),
+                    )
+                except DeviceEditError as err:
+                    errors["base"] = err.code
+                else:
+                    for idx in remove_units:
+                        async_remove_unit_rows(self.hass, entry, idx)
+                    for idx in remove_scenes:
+                        async_remove_scene_row(self.hass, entry, idx)
+                    async_rekey_units(self.hass, entry, dict(diff.moved))
+                    self._report_duplicate_device_ids(jts.duplicates, entry)
+                    # One update; the entry's own listener reloads it once.
+                    self.hass.config_entries.async_update_entry(
+                        entry, data=data, options=new_options
+                    )
+                    return self.async_abort(reason="reconfigure_successful")
+
+        schema: dict[Any, Any] = {}
+        if diff.missing_units:
+            schema[vol.Optional("remove_units", default=[])] = SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        {"value": str(idx), "label": unit(idx)}
+                        for idx in diff.missing_units
+                    ],
+                    multiple=True,
+                )
+            )
+        if diff.missing_scenes:
+            schema[vol.Optional("remove_scenes", default=[])] = SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        {
+                            "value": str(idx),
+                            "label": f"{idx:03d} {scene_names.get(str(idx), '')}".strip(),
+                        }
+                        for idx in diff.missing_scenes
+                    ],
+                    multiple=True,
+                )
+            )
+        if diff.renamed:
+            schema[vol.Optional("take_names", default=False)] = BooleanSelector()
+        schema[vol.Required("confirm", default=False)] = BooleanSelector()
+
+        blocked = {old for old, _ in diff.blocked}
+        return self.async_show_form(
+            step_id="reimport_confirm",
+            data_schema=vol.Schema(schema),
+            errors=errors,
+            description_placeholders={
+                "moved": _markdown_list(
+                    [
+                        f"{old:03d} \u2192 {new:03d} {unit_name(options, old) or ''}".strip()
+                        + (" (*)" if old in blocked else "")
+                        for old, new in diff.moved
+                    ]
+                ),
+                "new": _markdown_list(
+                    [unit(idx, jts.loads.get(idx, "")) for idx in diff.new_units]
+                ),
+                "missing": _markdown_list([unit(idx) for idx in diff.missing_units]),
+                "renamed": _markdown_list(
+                    [f"{idx:03d}: {old} \u2192 {new}" for idx, old, new in diff.renamed]
+                ),
+                "type_changed": _markdown_list(
+                    [
+                        unit(idx, jts.loads.get(idx, ""))
+                        for idx in sorted(
+                            set(diff.type_changed)
+                            | {device for device, _ in diff.new_buttons}
+                        )
+                    ]
+                ),
+                "new_scenes": _markdown_list(
+                    [
+                        f"{idx:03d} {jts.scenes.get(idx, '')}".strip()
+                        for idx in diff.new_scenes
+                    ]
+                ),
+                "missing_scenes": _markdown_list(
+                    [
+                        f"{idx:03d} {scene_names.get(str(idx), '')}".strip()
+                        for idx in diff.missing_scenes
+                    ]
+                ),
+                "unchanged": str(diff.unchanged),
+            },
+        )
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
@@ -454,6 +624,7 @@ class CentraliteOptionsFlow(OptionsFlow):
                         "add_device",
                         "add_batch",
                         "change_device",
+                        "change_id",
                         "remove_device",
                         "remove_button",
                         "remove_scene",
@@ -635,6 +806,55 @@ class CentraliteOptionsFlow(OptionsFlow):
             }
         )
         return self.async_show_form(step_id="change_device", data_schema=schema)
+
+    async def async_step_change_id(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Follow a unit to a new Device ID, keeping its entities."""
+        from .unit_registry import async_rekey_units
+
+        entry = self.config_entry
+        addresses = unit_addresses(entry.data)
+        if not addresses:
+            return self.async_abort(reason="no_devices")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            old, new = int(user_input["device"]), int(user_input["new_id"])
+            if old == new:
+                errors["new_id"] = "id_unchanged"
+            else:
+                try:
+                    data, options = move_ids(entry.data, entry.options, {old: new})
+                except DeviceEditError as err:
+                    errors["new_id"] = err.code
+                else:
+                    async_rekey_units(self.hass, entry, {old: new})
+                    return self._save_devices(data, options)
+
+        d = user_input or {}
+        device_field = (
+            vol.Required("device", default=d["device"])
+            if "device" in d
+            else vol.Required("device")
+        )
+        schema = vol.Schema(
+            {
+                device_field: SelectSelector(
+                    SelectSelectorConfig(
+                        options=self._device_options(addresses),
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Required("new_id", default=d.get("new_id", 1)): NumberSelector(
+                    NumberSelectorConfig(
+                        min=1, max=MAX_DEVICE_ID, step=1, mode=NumberSelectorMode.BOX
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="change_id", data_schema=schema, errors=errors
+        )
 
     async def async_step_change_type(
         self, user_input: dict[str, Any] | None = None

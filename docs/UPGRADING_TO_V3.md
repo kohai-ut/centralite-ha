@@ -62,6 +62,20 @@ If you remove a device and later add the same Device ID again, Home Assistant gi
 
 A device must already be programmed in JetStream Designer, with **Send T-Party** on and **Update Third Party** done on the bridge.
 
+## After the JetStream system is reprogrammed
+
+If devices were added, removed or given different Device IDs in JetStream Designer, bring Home Assistant back in line from the project file:
+
+1. In JetStream Designer, save the project (**File → Save As**).
+2. In Home Assistant, open the menu of the JetStream bridge entry and choose **Reconfigure**.
+3. Open the `.jts` file in a text editor and paste all of it.
+4. Read the comparison. It lists devices whose ID changed, new devices, devices that are not in the file, name and type changes, and the same for scenes.
+5. Tick the box to apply.
+
+A device whose Device ID changed keeps its entities, names, area and history. It is recognised by the unit's factory address in the project file, so this works for a bridge set up with v3, or once you have reconfigured from a file one time. Nothing is removed unless you choose it on that screen.
+
+For a single device, or a unit that was physically replaced, use **Configure → Change a device's ID**.
+
 ## Finding the Device ID Home Assistant is using
 
 Each JetStream device page has a **Device ID** entry under Diagnostic. It is the number JetStream Designer shows as Device ID. If a system is reprogrammed and a device gets a different ID, this is where the old number shows.
