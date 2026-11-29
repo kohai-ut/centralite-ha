@@ -34,15 +34,18 @@
       },
       "reimport_confirm": {
         "title": "Changes found in the project file",
-        "description": "**Devices whose Device ID changed** (old → new). Their entities, names, areas and history are kept.\n{moved}\n\n**New devices**, which will be added\n{new}\n\n**Devices that are not in the file**. They are kept unless you choose them below.\n{missing}\n\n**Devices named differently in the file** (Home Assistant → file)\n{renamed}\n\n**Devices whose type or buttons changed**, which will be updated\n{type_changed}\n\n**New scenes**, which will be added\n{new_scenes}\n\n**Scenes that are not in the file**. They are kept unless you choose them below.\n{missing_scenes}\n\nUnchanged devices: {unchanged}\n\nA device marked (*) is moving to an ID still used by a device that is not in the file. Choose that device for removal below, or the change cannot be applied.\n\nA unit that was physically replaced shows as one device not in the file and one new device. To keep its entities, cancel, use Configure → Change a device's ID first, then come back.\n\nRemoving a device deletes its entities and their history. Automations, Node-RED flows and dashboards that use them will stop working.",
+        "description": "**Devices whose Device ID changed** (old → new). Their entities, names, areas and history are kept.\n{moved}\n\n**New devices**. They are added unless you choose them below.\n{new}\n\n**Devices that are not in the file**. They are kept unless you choose them below.\n{missing}\n\n**Devices named differently in the file** (Home Assistant → file)\n{renamed}\n\n**Devices whose type or buttons changed**, which will be updated\n{type_changed}\n\n**New scenes**. They are added unless you choose them below.\n{new_scenes}\n\n**Scenes that are not in the file**. They are kept unless you choose them below.\n{missing_scenes}\n\nUnchanged devices: {unchanged}\n\nA device marked (*) is moving to an ID still used by a device that is not in the file. Choose that device for removal below, or the change cannot be applied.\n\nA unit that was physically replaced shows as one device not in the file and one new device. To keep its entities, cancel, use Configure → Change a device's ID first, then come back.\n\nRemoving a device deletes its entities and their history. Automations, Node-RED flows and dashboards that use them will stop working.",
         "data": {
+          "skip_units": "Don't add these devices",
+          "skip_scenes": "Don't add these scenes",
           "remove_units": "Remove these devices",
           "remove_scenes": "Remove these scenes",
           "take_names": "Use the names from the file",
           "confirm": "Apply these changes"
         },
         "data_description": {
-          "take_names": "Changes the device names Home Assistant was given at import. A name you set yourself in Home Assistant is not affected."
+          "take_names": "Changes the device names Home Assistant was given at import. A name you set yourself in Home Assistant is not affected.",
+          "skip_units": "For example an entry in the project that is not a light, such as the bridge itself. It will be offered again the next time you reconfigure."
         }
       }
     },

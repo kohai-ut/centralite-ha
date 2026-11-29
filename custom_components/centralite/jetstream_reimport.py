@@ -250,13 +250,19 @@ def apply_comparison(
     *,
     remove_units: Iterable[int] = (),
     remove_scenes: Iterable[int] = (),
+    skip_units: Iterable[int] = (),
+    skip_scenes: Iterable[int] = (),
     take_names: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """New entry data and options after a confirmed re-import.
 
     Order matters: asked-for removals first (they can free an ID a moved unit
     needs), then the moves, then everything the file adds or updates.
+    ``skip_units`` and ``skip_scenes`` are new items the user declined; they
+    are left out entirely.
     """
+    declined = set(skip_units) & set(comparison.new_units)
+    declined_scenes = set(skip_scenes) & set(comparison.new_scenes)
     new_data: dict[str, Any] = dict(data)
     new_options: dict[str, Any] = dict(options)
     macs = _stored_macs(data)
@@ -279,6 +285,8 @@ def apply_comparison(
     switch_names = dict(new_options.get(OPT_SWITCH_NAMES, {}))
 
     for idx, name in jts.loads.items():
+        if idx in declined:
+            continue
         is_new = idx not in known
         if is_new:
             loads.add(idx)
@@ -292,7 +300,11 @@ def apply_comparison(
         if idx in jts.macs:
             macs[idx] = jts.macs[idx]
     for (device, button), label in jts.buttons.items():
-        if device in jts.loads and (device, button) not in pairs:
+        if (
+            device in jts.loads
+            and device not in declined
+            and (device, button) not in pairs
+        ):
             pairs.add((device, button))
             if label and OPT_SWITCH_NAMES in new_options:
                 switch_names.setdefault(f"{device:03d}.{button:02d}", label)
@@ -300,7 +312,7 @@ def apply_comparison(
     scenes = set(new_data.get(CONF_SCENE_IDS, []))
     scene_names = dict(new_options.get(OPT_SCENE_NAMES, {}))
     for idx, name in jts.scenes.items():
-        if idx not in scenes:
+        if idx not in scenes and idx not in declined_scenes:
             scenes.add(idx)
             if name:
                 scene_names[str(idx)] = name
