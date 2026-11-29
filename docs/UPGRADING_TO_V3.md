@@ -70,9 +70,10 @@ If devices were added, removed or given different Device IDs in JetStream Design
 2. In Home Assistant, open the menu of the JetStream bridge entry and choose **Reconfigure**.
 3. Open the `.jts` file in a text editor and paste all of it.
 4. Read the comparison. It lists devices whose ID changed, new devices, devices that are not in the file, name and type changes, and the same for scenes.
-5. Tick the box to apply.
+5. Choose any new devices or scenes you do not want, and any missing ones you want removed.
+6. Tick the box to apply.
 
-A device whose Device ID changed keeps its entities, names, area and history. It is recognised by the unit's factory address in the project file, so this works for a bridge set up with v3, or once you have reconfigured from a file one time. Nothing is removed unless you choose it on that screen.
+A device whose Device ID changed keeps its entities, names, area and history. It is recognised by the unit's factory address in the project file, so this works for a bridge set up with v3, or once you have reconfigured from a file one time. Nothing is removed unless you choose it on that screen, and you can decline any new device or scene there.
 
 For a single device, or a unit that was physically replaced, use **Configure → Change a device's ID**.
 

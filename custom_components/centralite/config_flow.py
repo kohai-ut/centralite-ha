@@ -491,6 +491,10 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         diff,
                         remove_units=remove_units,
                         remove_scenes=remove_scenes,
+                        skip_units={int(i) for i in user_input.get("skip_units", [])},
+                        skip_scenes={
+                            int(i) for i in user_input.get("skip_scenes", [])
+                        },
                         take_names=bool(user_input.get("take_names")),
                     )
                 except DeviceEditError as err:
@@ -509,6 +513,29 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     return self.async_abort(reason="reconfigure_successful")
 
         schema: dict[Any, Any] = {}
+        if diff.new_units:
+            schema[vol.Optional("skip_units", default=[])] = SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        {"value": str(idx), "label": unit(idx, jts.loads.get(idx, ""))}
+                        for idx in diff.new_units
+                    ],
+                    multiple=True,
+                )
+            )
+        if diff.new_scenes:
+            schema[vol.Optional("skip_scenes", default=[])] = SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        {
+                            "value": str(idx),
+                            "label": f"{idx:03d} {jts.scenes.get(idx, '')}".strip(),
+                        }
+                        for idx in diff.new_scenes
+                    ],
+                    multiple=True,
+                )
+            )
         if diff.missing_units:
             schema[vol.Optional("remove_units", default=[])] = SelectSelector(
                 SelectSelectorConfig(

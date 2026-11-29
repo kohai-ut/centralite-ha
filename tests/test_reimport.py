@@ -229,6 +229,29 @@ def test_apply_removes_only_what_was_ticked_and_takes_names_on_request():
     assert new_options[OPT_LOAD_NAMES] == {"6": "Flood Light", "20": "Hall"}
 
 
+def test_apply_skips_new_devices_and_scenes_that_were_declined():
+    data, options = _stored()
+    file = _file(
+        {6: "Keypad", 8: "Flood", 20: "Hall", 13: "Bridge", 81: "Porch"},
+        {6: A, 8: B, 20: C, 13: D, 81: "EE05"},
+        dimmable={6: True, 8: True, 20: False, 13: True, 81: True},
+        buttons={(13, 1): "", (81, 1): ""},
+        scenes={7: "Night", 34: "Front", 40: "Party", 41: "Other"},
+    )
+    cmp = compare(data, options, file)
+    assert cmp.new_units == (13, 81) and cmp.new_scenes == (40, 41)
+    new_data, new_options = apply_comparison(
+        data, options, file, cmp, skip_units={13}, skip_scenes={41}
+    )
+    assert new_data[CONF_LOAD_IDS] == [6, 8, 20, 81]
+    assert [13, 1] not in new_data[CONF_BUTTON_IDS]
+    assert [81, 1] in new_data[CONF_BUTTON_IDS]
+    assert "13" not in new_data[CONF_UNIT_MACS]
+    assert "13" not in new_options[OPT_LOAD_NAMES]
+    assert new_data[CONF_SCENE_IDS] == [7, 34, 40]
+    assert "41" not in new_options[OPT_SCENE_NAMES]
+
+
 def test_move_ids_swap_and_validation():
     data, options = _stored()
     new_data, new_options = move_ids(data, options, {6: 8, 8: 6})
@@ -376,6 +399,38 @@ async def test_reconfigure_removes_a_missing_device_only_when_ticked(hass):
         assert dr.async_get(hass).async_get_device_by_identifier(
             unit_identifier(entry.entry_id, 20), entry.entry_id
         ) is None
+    finally:
+        await hass.async_block_till_done()
+        patcher.stop()
+
+
+async def test_reconfigure_can_decline_a_new_device_and_scene(hass):
+    entry, patcher = await _loaded(hass)
+    try:
+        before = set(_rows(hass, entry))
+        result = await entry.start_reconfigure_flow(hass)
+        text = _xml(
+            [(6, "Keypad", A, True), (8, "Flood", B, True), (20, "Hall", C, False),
+             (13, "RS232 Bridge", D, True)],
+            scenes=((7, "Night"), (34, "Front"), (40, "Party")),
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"jts_text": text}
+        )
+        schema = result["data_schema"].schema
+        assert [o["value"] for o in schema["skip_units"].config["options"]] == ["13"]
+        assert [o["value"] for o in schema["skip_scenes"].config["options"]] == ["40"]
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {"confirm": True, "skip_units": ["13"], "skip_scenes": ["40"]},
+        )
+        await hass.async_block_till_done()
+        assert result["reason"] == "reconfigure_successful"
+        assert entry.data[CONF_LOAD_IDS] == [6, 8, 20]
+        assert entry.data[CONF_SCENE_IDS] == [7, 34]
+        assert set(_rows(hass, entry)) == before
+        # The addresses of the devices that are set up were still captured.
+        assert entry.data[CONF_UNIT_MACS] == {"6": A, "8": B, "20": C}
     finally:
         await hass.async_block_till_done()
         patcher.stop()
