@@ -24,15 +24,43 @@
           "switch_ids_csv": "Switch / button device IDs (comma-separated)",
           "scan_jetstream": "Scan the JetStream bridge for device names (may take up to a minute)"
         }
+      },
+      "reconfigure": {
+        "title": "Re-read the JetStream project file",
+        "description": "Use this after the JetStream system has been reprogrammed. Save the project in JetStream Designer, open the .jts file in a text editor and paste all of it here.\n\nThe next screen shows every difference from what Home Assistant has now. Nothing changes until you confirm there.",
+        "data": {
+          "jts_text": "Contents of the .jts file"
+        }
+      },
+      "reimport_confirm": {
+        "title": "Changes found in the project file",
+        "description": "**Devices whose Device ID changed** (old → new). Their entities, names, areas and history are kept.\n{moved}\n\n**New devices**, which will be added\n{new}\n\n**Devices that are not in the file**. They are kept unless you choose them below.\n{missing}\n\n**Devices named differently in the file** (Home Assistant → file)\n{renamed}\n\n**Devices whose type or buttons changed**, which will be updated\n{type_changed}\n\n**New scenes**, which will be added\n{new_scenes}\n\n**Scenes that are not in the file**. They are kept unless you choose them below.\n{missing_scenes}\n\nUnchanged devices: {unchanged}\n\nA device marked (*) is moving to an ID still used by a device that is not in the file. Choose that device for removal below, or the change cannot be applied.\n\nA unit that was physically replaced shows as one device not in the file and one new device. To keep its entities, cancel, use Configure → Change a device's ID first, then come back.\n\nRemoving a device deletes its entities and their history. Automations, Node-RED flows and dashboards that use them will stop working.",
+        "data": {
+          "remove_units": "Remove these devices",
+          "remove_scenes": "Remove these scenes",
+          "take_names": "Use the names from the file",
+          "confirm": "Apply these changes"
+        },
+        "data_description": {
+          "take_names": "Changes the device names Home Assistant was given at import. A name you set yourself in Home Assistant is not affected."
+        }
       }
     },
     "abort": {
-      "already_configured": "This bridge is already configured."
+      "already_configured": "This bridge is already configured.",
+      "reconfigure_successful": "The project file was applied.",
+      "reconfigure_jetstream_only": "Re-reading a project file is available for JetStream bridges only."
     },
     "error": {
       "import_failed": "Could not parse the provided text as an Elegance .elg or JetStream .jts file. Check the file contents, or enter IDs manually in the comma-separated fields instead.",
       "ids_out_of_range": "One or more IDs are outside the valid range for the selected system. Check your load, scene, and switch IDs.",
-      "scan_failed": "Couldn't reach the JetStream bridge to scan for devices. Check the serial port and that nothing else is using it, then try again."
+      "scan_failed": "Couldn't reach the JetStream bridge to scan for devices. Check the serial port and that nothing else is using it, then try again.",
+      "jts_unreadable": "That isn't a readable JetStream .jts file. Paste the whole file, from the first line to the last.",
+      "confirm_required": "Tick the box to apply, or close this window to leave everything as it is.",
+      "id_occupied": "A device is moving to an ID that another device still uses. Choose that other device for removal, or cancel.",
+      "id_out_of_range": "The file contains a Device ID outside 1 to 199.",
+      "unknown_device": "The device list changed while this window was open. Close it and start again.",
+      "unknown_scene": "The device list changed while this window was open. Close it and start again."
     }
   },
   "options": {
@@ -56,7 +84,8 @@
           "change_device": "Change a device between dimmer and on/off",
           "remove_device": "Remove a device",
           "remove_button": "Remove a keypad button",
-          "remove_scene": "Remove a scene"
+          "remove_scene": "Remove a scene",
+          "change_id": "Change a device's ID"
         }
       },
       "settings": {
@@ -148,6 +177,17 @@
         "data": {
           "scene": "Scene"
         }
+      },
+      "change_id": {
+        "title": "Change a device's ID",
+        "description": "Use this when a device has a different Device ID in JetStream Designer than Home Assistant has stored, for example after a unit was replaced. The device keeps its entities, names, area and history; only the number Home Assistant uses to reach it changes.\n\nIf several devices changed, use Reconfigure on the bridge entry instead and paste the project file.",
+        "data": {
+          "device": "Device",
+          "new_id": "New Device ID"
+        },
+        "data_description": {
+          "new_id": "The Device ID shown in JetStream Designer."
+        }
       }
     },
     "error": {
@@ -159,7 +199,10 @@
       "duplicate_id": "The same Device ID is listed more than once.",
       "bad_line": "Line {line} isn't valid. Use: Device ID, then dimmer, on/off or keypad, then any button numbers from 1 to 3.",
       "empty": "Enter at least one device.",
-      "not_a_load": "That device has no light to change."
+      "not_a_load": "That device has no light to change.",
+      "id_occupied": "Another device already uses that Device ID. Change or remove that one first.",
+      "id_unchanged": "That is the ID the device already has.",
+      "unknown_device": "That device is no longer set up. Close this window and open Configure again."
     },
     "abort": {
       "not_loaded": "The integration isn't running for this bridge. Reload it and try again.",

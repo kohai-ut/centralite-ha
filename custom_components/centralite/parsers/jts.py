@@ -47,6 +47,10 @@ class JtsConfig:
     # Device IDs used by more than one usable record -> the names of all of
     # them, the kept record first. Empty for a normal file.
     duplicates: dict[int, tuple[str, ...]] = field(default_factory=dict)
+    # Device ID -> factory MAC (<EmberID>), upper-cased, for records that have
+    # one. Unlike the Device ID it does not change when a system is
+    # reprogrammed, so a re-import can follow a unit to a new ID.
+    macs: dict[int, str] = field(default_factory=dict)
 
 
 def _is_true(value: str | None, *, default: bool = False) -> bool:
@@ -86,6 +90,7 @@ def parse_jts(text: str) -> JtsConfig:
     scenes: dict[int, str] = {}
     buttons: dict[tuple[int, int], str] = {}
     duplicates: dict[int, tuple[str, ...]] = {}
+    macs: dict[int, str] = {}
 
     device_list = root.find("DeviceList")
     if device_list is not None:
@@ -111,6 +116,9 @@ def parse_jts(text: str) -> JtsConfig:
             loads[idx] = name
             dimmable[idx] = _is_true(dev.findtext("Dimmer"), default=True)
             _collect_buttons(dev, idx, name, buttons)
+            mac = (dev.findtext("EmberID") or "").strip().upper()
+            if mac:
+                macs[idx] = mac
 
     scene_list = root.find("SceneList")
     if scene_list is not None:
@@ -126,6 +134,7 @@ def parse_jts(text: str) -> JtsConfig:
         dimmable=dimmable,
         buttons=buttons,
         duplicates=duplicates,
+        macs=macs,
     )
 
 
