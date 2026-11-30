@@ -14,7 +14,7 @@
           "baud": "Default is 19200; change only if you modified the bridge default."
         }
       },
-      "import": {
+      "devices": {
         "title": "Import names and device IDs",
         "description": "Paste your config export into the first field to bulk-import friendly names, scene names, and the list of devices to expose — Elegance .elg or JetStream .jts. Or enter comma-separated IDs in the other fields if you don't have an export file.",
         "data": {
