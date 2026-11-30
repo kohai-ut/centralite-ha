@@ -43,7 +43,7 @@ async def _advance_to_import(hass):
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], _USER_INPUT)
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "import"
+    assert result["step_id"] == "devices"
     return result
 
 
@@ -144,7 +144,7 @@ async def test_jts_import_jetstream(hass):
         result["flow_id"],
         {CONF_SYSTEM_TYPE: "jetstream", CONF_PORT: "/dev/ttyUSB0", CONF_BAUD: 19200},
     )
-    assert result["step_id"] == "import"
+    assert result["step_id"] == "devices"
     jts = (
         '<?xml version="1.0" encoding="utf-8"?>\n'
         "<GulfStreamCL><DeviceList>"
@@ -283,7 +283,7 @@ async def _jetstream_to_import(hass):
         result["flow_id"],
         {CONF_SYSTEM_TYPE: "jetstream", CONF_PORT: "/dev/ttyUSB0", CONF_BAUD: 19200},
     )
-    assert result["step_id"] == "import"
+    assert result["step_id"] == "devices"
     return result
 
 

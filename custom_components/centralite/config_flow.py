@@ -196,10 +196,10 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 f"{self._data[CONF_SYSTEM_TYPE]}@{self._data[CONF_PORT]}"
             )
             self._abort_if_unique_id_configured()
-            return await self.async_step_import()
+            return await self.async_step_devices()
         return self.async_show_form(step_id="user", data_schema=_user_schema())
 
-    async def async_step_import(
+    async def async_step_devices(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -350,7 +350,7 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "import_failed"
 
         return self.async_show_form(
-            step_id="import",
+            step_id="devices",
             data_schema=_import_schema(self._data[CONF_SYSTEM_TYPE]),
             errors=errors,
             description_placeholders={
