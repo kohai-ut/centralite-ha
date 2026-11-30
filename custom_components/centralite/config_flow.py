@@ -168,6 +168,13 @@ def _import_schema(system_type: str) -> vol.Schema:
     return vol.Schema(schema)
 
 
+_BLOCKED_NOTE = (
+    "A device marked (*) is moving to an ID still used by a device that is not "
+    "in the file. Choose that device for removal below, or the change cannot "
+    "be applied."
+)
+
+
 class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle the Centralite config flow."""
 
@@ -605,6 +612,8 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     ]
                 ),
                 "unchanged": str(diff.unchanged),
+                # Shown only when a device is marked; empty otherwise.
+                "blocked_note": f"\n\n{_BLOCKED_NOTE}" if diff.blocked else "",
             },
         )
 

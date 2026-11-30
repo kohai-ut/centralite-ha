@@ -346,6 +346,7 @@ async def test_reconfigure_follows_a_changed_id_and_keeps_the_entities(hass):
         assert "008" in ph["moved"] and "009" in ph["moved"]
         assert "081" in ph["new"]
         assert "034" in ph["missing_scenes"]
+        assert ph["blocked_note"] == ""
         assert entry.data[CONF_LOAD_IDS] == [6, 8, 20]  # nothing saved yet
 
         result = await hass.config_entries.flow.async_configure(
@@ -431,6 +432,26 @@ async def test_reconfigure_can_decline_a_new_device_and_scene(hass):
         assert set(_rows(hass, entry)) == before
         # The addresses of the devices that are set up were still captured.
         assert entry.data[CONF_UNIT_MACS] == {"6": A, "8": B, "20": C}
+    finally:
+        await hass.async_block_till_done()
+        patcher.stop()
+
+
+async def test_reconfigure_explains_the_mark_only_when_a_device_is_marked(hass):
+    entry, patcher = await _loaded(hass)
+    try:
+        result = await entry.start_reconfigure_flow(hass)
+        # Flood moved 8 -> 6 while the keypad that was 6 is gone from the file.
+        text = _xml([(6, "Flood", B, True), (20, "Hall", C, False)])
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"jts_text": text}
+        )
+        ph = result["description_placeholders"]
+        assert "(*)" in ph["moved"] and "(*)" in ph["blocked_note"]
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"confirm": True}
+        )
+        assert result["errors"] == {"base": "id_occupied"}
     finally:
         await hass.async_block_till_done()
         patcher.stop()
