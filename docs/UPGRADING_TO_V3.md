@@ -89,4 +89,6 @@ JetStream is asked for each light's level one at a time after a restart or reloa
 
 ## Requirements
 
-Version 3 needs Home Assistant 2026.12 or newer. On an older Home Assistant, stay on v2.0.x.
+The version 3 pre-releases need Home Assistant 2026.10 or later. The final 3.0 release will need 2026.12 or later. On an older Home Assistant, stay on v2.0.x.
+
+On a Home Assistant older than 2026.12, a tap on a **Button N** event entity is shown as the text `single_press`. It works the same.
