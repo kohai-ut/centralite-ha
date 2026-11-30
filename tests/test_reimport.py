@@ -326,7 +326,12 @@ async def test_reconfigure_follows_a_changed_id_and_keeps_the_entities(hass):
         device = dr.async_get(hass).async_get_device_by_identifier(
             unit_identifier(entry.entry_id, 8), entry.entry_id
         )
-        dr.async_get(hass).async_update_device(device.id, name_by_user="Driveway")
+        from homeassistant.helpers import area_registry as ar
+
+        yard = ar.async_get(hass).async_create("Yard")
+        dr.async_get(hass).async_update_device(
+            device.id, name_by_user="Driveway", area_id=yard.id
+        )
 
         result = await entry.start_reconfigure_flow(hass)
         assert result["type"] is FlowResultType.FORM
@@ -374,6 +379,7 @@ async def test_reconfigure_follows_a_changed_id_and_keeps_the_entities(hass):
         same_device = dr.async_get(hass).async_get(device.id)
         assert same_device.identifiers == {unit_identifier(entry.entry_id, 9)}
         assert same_device.name_by_user == "Driveway"
+        assert same_device.area_id == yard.id  # areas are Home Assistant's own
         assert hass.states.get(after["unit_id_009"].entity_id).state == "9"
         assert "load_081" in after and after["load_006"].id == before["load_006"].id
     finally:

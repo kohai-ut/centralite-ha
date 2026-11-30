@@ -274,6 +274,7 @@ def remove_unit(
         new_data[CONF_DISABLED_LOADS] = [
             i for i in data[CONF_DISABLED_LOADS] if i != idx
         ]
+    _keep_button_targets(new_data)
     new_options = dict(options)
     new_options[OPT_NONDIMMABLE_LOADS] = [
         i for i in options.get(OPT_NONDIMMABLE_LOADS, []) if i != idx
@@ -308,6 +309,7 @@ def remove_button(
     new_data[CONF_BUTTON_IDS] = [
         list(pair) for pair in sorted(pairs) if pair != (idx, button)
     ]
+    _keep_button_targets(new_data)
     new_options = dict(options)
     if OPT_SWITCH_NAMES in options:
         key = f"{idx:03d}.{button:02d}"
@@ -339,3 +341,27 @@ def remove_scene(
             if key != str(idx)
         }
     return new_data, new_options
+
+
+# --- What a button controls (reference data from the project file) ---------
+
+# Entry data: {"<device:03d>.<button:02d>": {"tap": target, ...}}. See
+# jetstream_buttons for the format and how it is shown.
+CONF_BUTTON_TARGETS = "button_targets"
+
+
+def button_target_key(idx: int, button: int) -> str:
+    """Storage key for one button's targets."""
+    return f"{idx:03d}.{button:02d}"
+
+
+def _keep_button_targets(new_data: dict[str, Any]) -> None:
+    """Drop stored targets of buttons that are no longer in ``new_data``."""
+    if CONF_BUTTON_TARGETS not in new_data:
+        return
+    keep = {button_target_key(*pair) for pair in _button_pairs(new_data)}
+    new_data[CONF_BUTTON_TARGETS] = {
+        key: value
+        for key, value in new_data[CONF_BUTTON_TARGETS].items()
+        if key in keep
+    }

@@ -46,7 +46,9 @@ from .const import (
     SYSTEM_JETSTREAM,
     SYSTEM_LABELS,
 )
+from .jetstream_buttons import describe_button, stored_targets
 from .jetstream_devices import (
+    CONF_BUTTON_TARGETS,
     CONF_TOPOLOGY,
     MAX_DEVICE_ID,
     TOPOLOGY_PER_DEVICE,
@@ -232,6 +234,10 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         self._data[CONF_UNIT_MACS] = {
                             str(idx): mac for idx, mac in sorted(jts.macs.items())
                         }
+                    if jts.button_targets:
+                        self._data[CONF_BUTTON_TARGETS] = stored_targets(
+                            jts.button_targets
+                        )
                     for idx, name in jts.loads.items():
                         load_ids.add(idx)
                         if name:
@@ -661,6 +667,7 @@ class CentraliteOptionsFlow(OptionsFlow):
                         "add_batch",
                         "change_device",
                         "change_id",
+                        "buttons",
                         "remove_device",
                         "remove_button",
                         "remove_scene",
@@ -978,6 +985,34 @@ class CentraliteOptionsFlow(OptionsFlow):
             [(o["value"], o["label"]) for o in self._device_options(addresses)],
         )
 
+    async def async_step_buttons(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Read-only list of what each keypad button controls."""
+        if user_input is not None:
+            return await self.async_step_init()
+        entry = self.config_entry
+        by_device: dict[int, list[int]] = {}
+        for pair in entry.data.get(CONF_BUTTON_IDS, []):
+            if isinstance(pair, (list, tuple)) and len(pair) == 2:
+                by_device.setdefault(pair[0], []).append(pair[1])
+        if not by_device:
+            return self.async_abort(reason="no_buttons")
+        blocks = []
+        for idx in sorted(by_device):
+            title = f"{idx:03d} {unit_name(entry.options, idx) or ''}".strip()
+            lines = [
+                f"- Button {button}: "
+                + (describe_button(entry.data, entry.options, idx, button) or "\u2014")
+                for button in sorted(by_device[idx])
+            ]
+            blocks.append(f"**{title}**\n\n" + "\n".join(lines))
+        return self.async_show_form(
+            step_id="buttons",
+            data_schema=vol.Schema({}),
+            description_placeholders={"buttons": "\n\n".join(blocks)},
+        )
+
     async def async_step_remove_button(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -999,8 +1034,15 @@ class CentraliteOptionsFlow(OptionsFlow):
             [
                 (
                     f"{idx}.{button}",
-                    f"{idx:03d} {unit_name(entry.options, idx) or ''}".strip()
-                    + f" \u00b7 {button}",
+                    " \u00b7 ".join(
+                        part
+                        for part in (
+                            f"{idx:03d} {unit_name(entry.options, idx) or ''}".strip(),
+                            str(button),
+                            describe_button(entry.data, entry.options, idx, button),
+                        )
+                        if part
+                    ),
                 )
                 for idx, button in pairs
             ],

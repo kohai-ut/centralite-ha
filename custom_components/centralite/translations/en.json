@@ -85,6 +85,7 @@
           "add_device": "Add a device",
           "add_batch": "Add several devices",
           "change_device": "Change a device between dimmer and on/off",
+          "buttons": "Keypad buttons: what each one controls",
           "remove_device": "Remove a device",
           "remove_button": "Remove a keypad button",
           "remove_scene": "Remove a scene",
@@ -191,6 +192,10 @@
         "data_description": {
           "new_id": "The Device ID shown in JetStream Designer."
         }
+      },
+      "buttons": {
+        "title": "Keypad buttons",
+        "description": "What each keypad button is programmed to control, as read from the JetStream project file. Home Assistant names buttons by number; use this list to tell them apart, or to rename one yourself on its device page.\n\n{buttons}\n\nThis is the project file as it was last read; the bridge cannot report it. If a button shows —, or the system has been reprogrammed since, choose Reconfigure in the bridge entry's menu and paste the current file. A hold that only dims is not listed.\n\nSubmit goes back to the menu. Nothing is changed."
       }
     },
     "error": {
@@ -212,7 +217,8 @@
       "bridge_disabled": "The bridge device is disabled. Enable it first, then try again.",
       "device_list_changed": "The device list changed while this window was open. Nothing was saved; open Configure again.",
       "no_devices": "No JetStream devices are set up yet.",
-      "nothing_to_remove": "There is nothing of that kind to remove."
+      "nothing_to_remove": "There is nothing of that kind to remove.",
+      "no_buttons": "This bridge has no keypad buttons set up."
     }
   },
   "issues": {

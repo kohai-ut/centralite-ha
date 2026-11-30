@@ -77,6 +77,14 @@ A device whose Device ID changed keeps its entities, names, area and history. It
 
 For a single device, or a unit that was physically replaced, use **Configure → Change a device's ID**.
 
+## Telling keypad buttons apart
+
+Home Assistant names keypad buttons by number: **Button 1**, **Button 2**, **Button 3**. JetStream has no label for a button, only its programming, and a name built from that would go out of date and repeat another device's name.
+
+To see what each button controls, open **Configure → Keypad buttons: what each one controls**. It lists every button with the device or scene the project file says it acts on. If you want a button to carry a meaningful name, rename it yourself on its device page.
+
+The list is the project file as it was last read; the bridge cannot report programming. A bridge set up before this was added shows a dash for each button until you **Reconfigure** from the project file once. Do the same after reprogramming buttons.
+
 ## Finding the Device ID Home Assistant is using
 
 Each JetStream device page has a **Device ID** entry under Diagnostic. It is the number JetStream Designer shows as Device ID. If a system is reprogrammed and a device gets a different ID, this is where the old number shows.
