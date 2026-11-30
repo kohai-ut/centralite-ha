@@ -24,6 +24,7 @@ is reported in ``JtsConfig.duplicates`` for the caller to show the user.
 
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
@@ -51,6 +52,10 @@ class JtsConfig:
     # one. Unlike the Device ID it does not change when a system is
     # reprogrammed, so a re-import can follow a unit to a new ID.
     macs: dict[int, str] = field(default_factory=dict)
+    # (Device ID, button 1-3) -> {"tap" | "hold" | "double_tap": target}, where
+    # a target is "mac:<factory MAC>" for a unit or "scene:<number>". Only for
+    # imported buttons, and only the actions the file gives a target for.
+    button_targets: dict[tuple[int, int], dict[str, str]] = field(default_factory=dict)
 
 
 def _is_true(value: str | None, *, default: bool = False) -> bool:
@@ -91,6 +96,7 @@ def parse_jts(text: str) -> JtsConfig:
     buttons: dict[tuple[int, int], str] = {}
     duplicates: dict[int, tuple[str, ...]] = {}
     macs: dict[int, str] = {}
+    button_targets: dict[tuple[int, int], dict[str, str]] = {}
 
     device_list = root.find("DeviceList")
     if device_list is not None:
@@ -116,6 +122,7 @@ def parse_jts(text: str) -> JtsConfig:
             loads[idx] = name
             dimmable[idx] = _is_true(dev.findtext("Dimmer"), default=True)
             _collect_buttons(dev, idx, name, buttons)
+            _collect_button_targets(dev, idx, buttons, button_targets)
             mac = (dev.findtext("EmberID") or "").strip().upper()
             if mac:
                 macs[idx] = mac
@@ -135,7 +142,55 @@ def parse_jts(text: str) -> JtsConfig:
         buttons=buttons,
         duplicates=duplicates,
         macs=macs,
+        button_targets=button_targets,
     )
+
+
+_ACTION_KINDS = (("tap", "tap"), ("pressandhold", "hold"), ("doubletap", "double_tap"))
+_MAC = re.compile(r"[0-9A-Fa-f]{16}")
+_SCENE_REF = re.compile(r"&H([0-9A-Fa-f]+)")
+
+
+def _collect_button_targets(
+    dev: ET.Element,
+    device_idx: int,
+    buttons: dict[tuple[int, int], str],
+    out: dict[tuple[int, int], dict[str, str]],
+) -> None:
+    """Record what each imported button of a device acts on.
+
+    An action's ``<RemoteID>`` is the target: a unit's factory MAC, or
+    ``&H<hex>`` for a scene number. Anything else (empty, ``0``) is not a
+    target; a hold that dims has none. The action code itself is not stored:
+    its meanings are not documented.
+    """
+    for key in [k for k in out if k[0] == device_idx]:
+        del out[key]  # a later record for the same Device ID replaces it
+    button_list = dev.find("buttonList")
+    if button_list is None:
+        return
+    for button in button_list.findall("Button"):
+        raw_id = (button.findtext("ID") or "").strip()
+        if not raw_id.isdigit():
+            continue
+        key = (device_idx, int(raw_id) + 1)
+        if key not in buttons:
+            continue
+        kinds: dict[str, str] = {}
+        for tag, kind in _ACTION_KINDS:
+            action = button.find(tag)
+            if action is None:
+                continue
+            code = (action.findtext("BtnAction") or "").strip()
+            if not (code.lstrip("-").isdigit() and int(code) != 0):
+                continue
+            remote = (action.findtext("RemoteID") or "").strip()
+            if _MAC.fullmatch(remote):
+                kinds[kind] = f"mac:{remote.upper()}"
+            elif match := _SCENE_REF.fullmatch(remote):
+                kinds[kind] = f"scene:{int(match.group(1), 16)}"
+        if kinds:
+            out[key] = kinds
 
 
 def _button_configured(button: ET.Element) -> bool:

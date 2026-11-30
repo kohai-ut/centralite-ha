@@ -27,7 +27,9 @@ from .const import (
     OPT_SCENE_NAMES,
     OPT_SWITCH_NAMES,
 )
+from .jetstream_buttons import merge_targets, rekey_targets
 from .jetstream_devices import (
+    CONF_BUTTON_TARGETS,
     MAX_DEVICE_ID,
     DeviceEditError,
     remove_scene,
@@ -220,6 +222,10 @@ def move_ids(
         new_data[CONF_UNIT_MACS] = {
             str(to(idx)): mac for idx, mac in _stored_macs(data).items()
         }
+    if CONF_BUTTON_TARGETS in data:
+        new_data[CONF_BUTTON_TARGETS] = rekey_targets(
+            data[CONF_BUTTON_TARGETS], mapping
+        )
 
     new_options = dict(options)
     if OPT_NONDIMMABLE_LOADS in options:
@@ -319,6 +325,12 @@ def apply_comparison(
 
     new_data[CONF_LOAD_IDS] = sorted(loads)
     new_data[CONF_BUTTON_IDS] = [list(pair) for pair in sorted(pairs)]
+    new_data[CONF_BUTTON_TARGETS] = merge_targets(
+        new_data.get(CONF_BUTTON_TARGETS),
+        jts.button_targets,
+        pairs,
+        set(jts.loads) - declined,
+    )
     new_data[CONF_SCENE_IDS] = sorted(scenes)
     new_data[CONF_UNIT_MACS] = {str(idx): mac for idx, mac in sorted(macs.items())}
     new_options[OPT_NONDIMMABLE_LOADS] = sorted(nondimmable)

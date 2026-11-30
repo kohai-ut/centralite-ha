@@ -19,6 +19,7 @@ from .const import (
     DOMAIN,
     OPT_NONDIMMABLE_LOADS,
 )
+from .jetstream_buttons import describe_button
 from .jetstream_devices import (
     is_per_device,
     parse_unit_identifier,
@@ -69,6 +70,15 @@ def _unit(hass: HomeAssistant, entry: ConfigEntry, idx: int) -> dict[str, Any]:
             for pair in data.get(CONF_BUTTON_IDS, [])
             if isinstance(pair, (list, tuple)) and len(pair) == 2 and pair[0] == idx
         ),
+        # What the project file says each button controls ("" if not known).
+        "button_targets": {
+            str(pair[1]): describe_button(data, options, idx, pair[1])
+            for pair in sorted(
+                tuple(p)
+                for p in data.get(CONF_BUTTON_IDS, [])
+                if isinstance(p, (list, tuple)) and len(p) == 2 and p[0] == idx
+            )
+        },
         "entities": entities,
     }
 

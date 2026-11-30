@@ -119,6 +119,7 @@ async def test_per_device_menu_offers_device_editing(hass):
             "add_batch",
             "change_device",
             "change_id",
+            "buttons",
             "remove_device",
             "remove_button",
             "remove_scene",
