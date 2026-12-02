@@ -84,8 +84,12 @@ async def async_get_triggers(
 ) -> list[dict[str, str]]:
     """List the button triggers a Centralite device offers.
 
-    The bridge offers every button it knows about (as it always has). A
-    JetStream unit device offers only its own three buttons.
+    The bridge offers every button it knows about (as it always has), which
+    is where every automation made before the per-device layout is attached.
+    A JetStream unit device offers none: its buttons are event entities, and
+    Home Assistant's own button triggers (pressed, held, hold ended) work on
+    those. A device trigger already saved against a unit still attaches and
+    fires; it is only no longer offered for new automations.
     """
     device = dr.async_get(hass).async_get(device_id)
     if device is None or device.config_entry_id is None:
@@ -101,12 +105,8 @@ async def async_get_triggers(
         # per known device so any physical button is trigger-able. Devices come
         # from the loads plus any device that has a configured button
         # (covers a keypad-only device entered manually, not just .jts loads).
-        known = unit_addresses(entry.data)
-        unit = _unit_address(device, entry.entry_id)
-        if unit is not None:
-            device_ids = [unit] if unit in known else []
-        elif _is_bridge(device, entry.entry_id):
-            device_ids = known
+        if _is_bridge(device, entry.entry_id):
+            device_ids = unit_addresses(entry.data)
         else:
             device_ids = []
         for device_idx in device_ids:

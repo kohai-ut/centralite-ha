@@ -26,7 +26,7 @@ Version 3. JetStream changes how it appears in Home Assistant; Elegance is uncha
 ### Changed
 
 - A light the bridge has not reported on since a restart or reload keeps its last known state. Before, it showed off until it was next used. This mainly helps JetStream units that miss the level query.
-- Device triggers on a JetStream unit device list only that unit's buttons. The bridge device still lists every button, so existing automations are unaffected.
+- A JetStream unit device does not offer the old button device triggers. Its buttons are event entities, which work with Home Assistant's Button pressed, Button held and Button hold ended triggers (2026.12). The bridge device still lists every button, so existing automations are unaffected.
 - Fallback entity names ("Load 001" and so on) and "Sync Clock" now come from the translation file. The text and entity IDs are unchanged.
 - README: taps sent from Home Assistant do not fire JetStream button events or triggers (the README previously said they did).
 
