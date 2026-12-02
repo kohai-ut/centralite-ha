@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.centralite.config_flow import SYSTEM_OPTIONS
 from custom_components.centralite.const import (
