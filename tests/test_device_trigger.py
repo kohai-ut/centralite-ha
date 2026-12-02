@@ -155,18 +155,17 @@ def _unit_device(hass, entry, idx):
     )
 
 
-async def test_unit_device_lists_only_its_own_buttons(hass):
+async def test_unit_device_offers_no_device_triggers(hass):
+    """A unit's buttons are event entities; the old triggers are not offered.
+
+    They would sit beside Home Assistant's own button triggers under raw
+    names, and list buttons the unit does not have.
+    """
     entry, _bridge = _entry_and_device(
-        hass, SYSTEM_JETSTREAM, {CONF_LOAD_IDS: [44, 45], CONF_BUTTON_IDS: [[46, 1]]}
+        hass, SYSTEM_JETSTREAM, {CONF_LOAD_IDS: [44, 45], CONF_BUTTON_IDS: [[44, 1]]}
     )
     unit = _unit_device(hass, entry, 44)
-    triggers = await device_trigger.async_get_triggers(hass, unit.id)
-    # 3 buttons x 3 actions, all for device 44, all offered on the unit itself.
-    assert len(triggers) == 9
-    assert {t[CONF_DEVICE_ID] for t in triggers} == {unit.id}
-    assert {t[CONF_SUBTYPE] for t in triggers} == {
-        button_subtype(44, b) for b in (1, 2, 3)
-    }
+    assert await device_trigger.async_get_triggers(hass, unit.id) == []
 
 
 async def test_bridge_device_still_lists_every_unit(hass):
