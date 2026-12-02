@@ -1,7 +1,10 @@
 """Shared fixtures for the Home Assistant integration tests.
 
 These tests need the HA test harness:
-    pip install pytest-homeassistant-custom-component serialx
+    pip install pytest-homeassistant serialx
+
+(the official plugin, published with each Home Assistant release; its
+``hass`` fixture enables custom integrations by itself).
 
 The pure protocol/parser/migration tests (test_protocol_*, test_parsers_*,
 test_migrate) do NOT import this module's HA fixtures and still run standalone
@@ -12,16 +15,8 @@ from __future__ import annotations
 
 import asyncio
 
-import pytest
-
 from custom_components.centralite.protocol import CentraliteProtocol, LoadEvent
 from custom_components.centralite.protocol.common import ProtocolError
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    """Let HA discover custom_components/centralite during tests."""
-    yield
 
 
 class FakeProtocol(CentraliteProtocol):

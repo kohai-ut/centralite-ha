@@ -251,7 +251,7 @@ The integration tests (coordinator, config flow, entities, migration) need the
 Home Assistant test harness:
 
 ```
-pip install pytest-homeassistant-custom-component serialx
+pip install pytest-homeassistant serialx
 pytest
 ```
 

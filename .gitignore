@@ -84,3 +84,6 @@ Thumbs.db
 # Claude Code local state
 .claude/
 .gstack/
+
+# Written by the Home Assistant test plugin during a test run
+tests/testing_config/

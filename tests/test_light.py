@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.centralite.const import (
     CONF_SYSTEM_TYPE,

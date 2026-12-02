@@ -9,8 +9,9 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import label_registry as lr
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.centralite.const import (
     CONF_BUTTON_IDS,
@@ -200,7 +201,9 @@ async def test_organize_moves_the_entry_and_keeps_areas(hass):
     areas = ar.async_get(hass)
     kitchen, basement = areas.async_create("Kitchen"), areas.async_create("Basement")
     bridge = _bridge(hass, entry)
-    dev_reg.async_update_device(bridge.id, area_id=basement.id, labels={"lighting"})
+    # Home Assistant 2026.12 refuses a label that is not in the label registry.
+    lighting = lr.async_get(hass).async_create("lighting").label_id
+    dev_reg.async_update_device(bridge.id, area_id=basement.id, labels={lighting})
     light1 = _row(hass, entry, "light", "load_001")
     light2 = _row(hass, entry, "light", "load_002")
     ent_reg.async_update_entity(light1.entity_id, area_id=kitchen.id)
@@ -228,7 +231,7 @@ async def test_organize_moves_the_entry_and_keeps_areas(hass):
     assert after1.area_id is None
     assert unit2.area_id == basement.id
     assert unit44.area_id == basement.id
-    assert unit1.labels == {"lighting"}
+    assert unit1.labels == {lighting}
     # Switches are replaced by the new entities.
     assert _row(hass, entry, "switch", "button_001_01") is None
     assert _row(hass, entry, "event", "button_event_001_01") is not None
@@ -243,12 +246,13 @@ async def test_prepare_does_not_overwrite_later_user_changes(hass):
 
     async_prepare_units(hass, entry)
     unit = _unit(hass, entry, 1)
-    dev_reg.async_update_device(unit.id, area_id=den.id, labels={"mine"})
+    mine = lr.async_get(hass).async_create("mine").label_id
+    dev_reg.async_update_device(unit.id, area_id=den.id, labels={mine})
     async_prepare_units(hass, entry)
 
     unit = _unit(hass, entry, 1)
     assert unit.area_id == den.id
-    assert unit.labels == {"mine"}
+    assert unit.labels == {mine}
 
 
 async def test_organize_refused_while_the_bridge_is_disabled(hass):
