@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.centralite.config_flow import SYSTEM_OPTIONS
 from custom_components.centralite.const import (
@@ -43,7 +43,7 @@ async def _advance_to_import(hass):
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], _USER_INPUT)
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "import"
+    assert result["step_id"] == "devices"
     return result
 
 
@@ -144,7 +144,7 @@ async def test_jts_import_jetstream(hass):
         result["flow_id"],
         {CONF_SYSTEM_TYPE: "jetstream", CONF_PORT: "/dev/ttyUSB0", CONF_BAUD: 19200},
     )
-    assert result["step_id"] == "import"
+    assert result["step_id"] == "devices"
     jts = (
         '<?xml version="1.0" encoding="utf-8"?>\n'
         "<GulfStreamCL><DeviceList>"
@@ -173,6 +173,8 @@ async def test_jts_import_jetstream(hass):
     # device 3's configured buttons (ID 0,1 -> protocol 1,2) become button switches
     assert result["data"][CONF_BUTTON_IDS] == [[3, 1], [3, 2]]
     assert result["options"][OPT_SWITCH_NAMES]["003.01"] == "Hall Relay Button 1"
+    # A new JetStream install starts on one device per unit.
+    assert result["data"]["jetstream_topology"] == "per_device"
 
 
 async def test_jts_import_with_duplicate_device_id_succeeds_and_raises_repair(hass):
@@ -281,7 +283,7 @@ async def _jetstream_to_import(hass):
         result["flow_id"],
         {CONF_SYSTEM_TYPE: "jetstream", CONF_PORT: "/dev/ttyUSB0", CONF_BAUD: 19200},
     )
-    assert result["step_id"] == "import"
+    assert result["step_id"] == "devices"
     return result
 
 
@@ -449,6 +451,11 @@ async def test_options_flow_jetstream_hides_clock_sync(hass):
     )
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    # A JetStream entry on the original layout opens a menu first.
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "settings"}
+    )
     schema_keys = {str(k.schema) for k in result["data_schema"].schema}
     assert OPT_SYNC_CLOCK_ON_CONNECT not in schema_keys  # no clock on JetStream
     result = await hass.config_entries.options.async_configure(

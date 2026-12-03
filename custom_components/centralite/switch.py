@@ -27,6 +27,7 @@ from .const import (
     SYSTEM_JETSTREAM,
 )
 from .entity import CentraliteBaseEntity
+from .jetstream_devices import is_per_device
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -44,7 +45,11 @@ async def async_setup_entry(
     coordinator: CentraliteCoordinator = hass.data[DOMAIN][entry.entry_id]
     entities: list[SwitchEntity] = []
 
-    if entry.data[CONF_SYSTEM_TYPE] == SYSTEM_JETSTREAM:
+    if is_per_device(entry.data):
+        # Per-device layout: keypad buttons are event and button entities
+        # (event.py, button.py), never switches.
+        pass
+    elif entry.data[CONF_SYSTEM_TYPE] == SYSTEM_JETSTREAM:
         for pair in entry.data.get(CONF_BUTTON_IDS, []):
             device, button = pair[0], pair[1]
             entities.append(CentraliteJetStreamButtonSwitch(coordinator, device, button))
@@ -66,7 +71,7 @@ class CentraliteEleganceButtonSwitch(CentraliteBaseEntity, SwitchEntity):
         self._idx = idx
         self._attr_unique_id = f"{self._entry_id}_switch_{idx:03d}"
         names = coordinator.config_entry.options.get(OPT_SWITCH_NAMES, {})
-        self._attr_name = names.get(str(idx), f"Switch {idx:03d}")
+        self._set_name(names.get(str(idx)), "keypad_switch", id=f"{idx:03d}")
 
     @property
     def is_on(self) -> bool:
@@ -88,13 +93,18 @@ class CentraliteJetStreamButtonSwitch(CentraliteBaseEntity, SwitchEntity):
         device_idx: int,
         button_idx: int,
     ) -> None:
-        super().__init__(coordinator)
+        super().__init__(coordinator, unit_idx=device_idx)
         self._device_idx = device_idx
         self._button_idx = button_idx
         self._attr_unique_id = f"{self._entry_id}_button_{device_idx:03d}_{button_idx:02d}"
         names = coordinator.config_entry.options.get(OPT_SWITCH_NAMES, {})
         key = f"{device_idx:03d}.{button_idx:02d}"
-        self._attr_name = names.get(key, f"Switch {device_idx:03d} Button {button_idx}")
+        self._set_name(
+            names.get(key),
+            "button_switch",
+            id=f"{device_idx:03d}",
+            number=str(button_idx),
+        )
 
     @property
     def is_on(self) -> bool:
@@ -116,7 +126,7 @@ class CentraliteSceneSwitch(CentraliteBaseEntity, SwitchEntity):
         self._idx = idx
         self._attr_unique_id = f"{self._entry_id}_scene_{idx:03d}"
         names = coordinator.config_entry.options.get(OPT_SCENE_NAMES, {})
-        self._attr_name = names.get(str(idx), f"Scene {idx:03d}")
+        self._set_name(names.get(str(idx)), "scene", id=f"{idx:03d}")
 
     @property
     def is_on(self) -> bool:

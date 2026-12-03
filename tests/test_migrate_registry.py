@@ -8,7 +8,7 @@ system-scoping regression (an Elegance entry must not adopt JetStream orphans).
 from __future__ import annotations
 
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.centralite.const import (
     CONF_SYSTEM_TYPE,

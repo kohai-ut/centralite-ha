@@ -45,10 +45,12 @@ In short: **LiteJet → built-in; Elegance / JetStream → here.** If you're not
 - **JetStream device discovery** — no config file? Optionally scan the bridge at setup (`^N`) to pull in device names directly. One-time, never on boot
 - **Load-type aware** — loads marked non-dimmable in your config are exposed as on/off lights, not fake dimmers with a slider that does nothing
 - **Skips unused load slots (Elegance)** — a `.elg` lists all 192 load slots, most of them empty defaults. Only loads that are named or used in a scene/keypad become entities; referenced-but-unnamed loads are created disabled (enable them anytime in HA), and unused slots are skipped entirely. (A `.jts` lists only real devices, so nothing to skip there.)
-- **Device triggers for keypad buttons** — physical button presses (JetStream tap/press/release; Elegance press/release) fire HA device triggers, so automations can run on a wall-switch press. The raw `centralite_event` bus event is also available for any button.
+- **Keypad buttons as events and buttons (JetStream)** — each configured button gets an event entity that records presses at the wall (single press, long press start and end) and a button entity that taps it from Home Assistant. An optional hold button is available for buttons programmed with a press-and-hold action
+- **Device triggers for keypad buttons** — physical button presses (JetStream tapped/held/released; Elegance pressed/released) are offered as device triggers on the Elegance panel and on the JetStream bridge device, and the raw `centralite_event` bus event is available for any button. On a JetStream keypad's own device, use Home Assistant's Button pressed / held / hold ended triggers (2026.12)
 - **Sync Clock button (Elegance)** — a button entity that sets the bridge's real-time clock to HA's current time, so the panel's time-of-day schedules stay aligned. Automate the press (e.g. nightly) to correct clock drift. (JetStream has no clock command, so the button only appears on Elegance.) There's also an options toggle, **Sync bridge clock on connect**, that does this automatically after each connection (startup + reconnect) — race-free, no automation needed.
-- **DeviceInfo + has_entity_name** — single device card with all entities grouped underneath, names auto-compose
-- **HACS-compatible** — install as a custom repository (default-listing planned once stable)
+- **One device per JetStream unit** — each dimmer, switch and keypad is its own device linked to the bridge, so it can have its own name and area. Elegance uses a single device for the panel
+- **Add, change and remove JetStream devices after setup** — from Configure, one at a time or several from a list, without removing the integration
+- **Installs from the Marketplace** (called HACS before Home Assistant 2026.11), added by its repository link
 - **One-time migration from v1** — preserves areas, aliases, icons, and dashboard placements
 
 ## Before you start
@@ -99,19 +101,23 @@ The **Send T-Party** checkbox only appears after **Update Third Party** is check
 - **Load updates:** set each load to "third party output", or turn DIP switch 5 ON (which reports all loads, one per second). Without either, Home Assistant only learns of changes from the safety-net poll.
 - **Switch state:** a keypad button only reports press and release if its "send action" flag is set. Pressing it from Home Assistant works either way.
 
-## Installation (HACS custom repository)
+## Installation
 
-Until v2 ships to the HACS default repository:
+The integration is not in the default Marketplace list, so it is added by its link:
 
-1. In HA, open **HACS → Integrations → ⋮ → Custom repositories**.
-2. Add `https://github.com/kohai-ut/centralite-ha` with category **Integration**.
-3. Click **Download** on the Centralite Lighting entry.
+1. In Home Assistant, open **Settings → Marketplace**.
+2. Choose **Add from link** and enter `https://github.com/kohai-ut/centralite-ha`.
+3. Install **Centralite Lighting** from its entry.
 4. Restart Home Assistant.
 5. Go to **Settings → Devices & Services → Add Integration** and search for **Centralite**.
 
+On Home Assistant older than 2026.11 the Marketplace is the separate HACS add-on: **HACS → ⋮ → Custom repositories**, add the same link with category **Integration**, then **Download**. Those versions of Home Assistant can install v2.0.x only.
+
+To install a specific version, open the **⋮** menu on the Centralite Lighting entry and choose **Install another version**.
+
 ### Staying up to date
 
-HACS manages updates: when a new version is published, it shows an **Update** badge on the Centralite entry — open it, click **Update**, and **restart Home Assistant**. Your configuration and entities are preserved across updates.
+The Marketplace (called HACS before Home Assistant 2026.11) manages updates: when a new version is published, it shows an **Update** badge on the Centralite entry — open it, click **Update**, and **restart Home Assistant**. Your configuration and entities are preserved across updates.
 
 ## Configuration
 
@@ -144,11 +150,11 @@ Not every device in your `.jts` becomes an entity. The import skips, without an 
 
 If a light you expected is missing after setup, check these first.
 
-For the devices that are imported, the name and the dimmer setting come from the file, and each configured keypad button (up to three per device) becomes a switch entity.
+For the devices that are imported, the name and the dimmer setting come from the file. Each device becomes its own Home Assistant device, and each configured keypad button (up to three per device) gets an event entity and a button entity on it. (A bridge set up before v3 keeps its earlier layout, with button switches, until you move it: see [Upgrading to v3](docs/UPGRADING_TO_V3.md).)
 
 **Duplicate Device IDs.** If two usable devices in the file share a Device ID, setup still completes. One of them is imported: a named device is preferred over an unnamed one, otherwise the first in the file. A notice under **Settings → Repairs** lists each duplicated ID with the device that was imported and the one that was not. To get both devices into Home Assistant, give them different Device IDs in JetStream Designer, export again, then remove and re-add the integration with the new file.
 
-After setup, you can edit any entity's display name via HA's standard entity-rename UI on its device card.
+After setup, rename a JetStream device or move it to an area from its device page; its light takes its name from the device. Other entities can be renamed with Home Assistant's standard entity settings.
 
 ### Verify it works
 
@@ -170,6 +176,10 @@ A `send:` line with no `rx:` line after it means Home Assistant sent the command
 
 Once configured, **⋮ → Configure** on the integration:
 
+- **JetStream devices** — add a device, add several from a list, change a light between dimmer and on/off, or remove a device. See [Upgrading to v3](docs/UPGRADING_TO_V3.md#adding-changing-and-removing-devices).
+- **Reconfigure** (in the bridge entry's menu, JetStream only) — re-read the project file after the system has been reprogrammed. See [Upgrading to v3](docs/UPGRADING_TO_V3.md#after-the-jetstream-system-is-reprogrammed).
+- **Move to one device per JetStream unit** — shown for a JetStream bridge set up before v3. See [Upgrading to v3](docs/UPGRADING_TO_V3.md).
+
 - **Safety-net poll interval** — Elegance only: how often to do a full `^G` query as a fallback for loads not configured for push notifications (default 300s; `0` disables). JetStream has no bulk-state command, so this setting has no effect there; its light levels are read once after each connect (see Troubleshooting) and kept current by push events.
 
 > [!NOTE]
@@ -180,7 +190,8 @@ Once configured, **⋮ → Configure** on the integration:
 - **Elegance scene state is "commanded only".** The Elegance bridge has no scene-state push event. When you activate a scene from HA, the scene-switch reflects the commanded state. Scenes activated externally (physical button, timed event) won't update the HA state. JetStream does not have this limitation (it pushes `SCN` events).
 - **Per-load push events require Customer Options bit set.** In the Elegance Programming Software, each load must be configured for "third party output" individually, OR DIP Switch 5 must be ON (which pushes all loads, one per second). If neither is set, the integration relies on the safety-net poll for updates.
 - **`.elg` format is REV 1.1.** The parser fails gracefully with a clear error if the format isn't recognized; fall back to manual ID entry.
-- **Device triggers fire on HA-originated button commands too.** A device trigger reacts to the bridge's button-activity report, which JetStream also emits when HA itself taps a button (via a button switch entity), not only on a physical wall press. The protocol doesn't distinguish origin, so if you both expose a button as a switch and trigger on it, the trigger fires on HA-initiated taps as well.
+- **Taps sent from Home Assistant do not fire JetStream button events or triggers.** Measured on hardware: the bridge reports a tap made at the wall, but a tap sent with `^T` is answered only with the new light level. So a button's event entity and device triggers react to physical presses only. (Earlier versions of this README said the opposite.)
+- **JetStream "press" and "release" mean a hold.** The bridge sends a tap report for a short press, and press/release reports only when a button is held (roughly half a second to a second) and then let go. A double tap is reported as two taps.
 - **Elegance switch state requires the per-switch "send action" flag.** Named keypad buttons in the `.elg` are imported as switch entities. The keypad `letter+number` → global switch-index mapping (`idx = (letter-'A')*24 + number`) is **confirmed** against a real install. The remaining caveat is *state*: a switch only reports on/off if the bridge is actually programmed to emit press/release events for it (the per-switch "send action" flag, set in the Programming Software). Press-via-HA (`^I`) works regardless.
 - **Single-system Elegance only (multi-system / Elegance XL not yet supported).** A single Elegance or Elegance XL master panel — up to 192 loads, 384 switches, 256 scenes — is fully supported. Multi-system installs (2–4 panels chained, addressing up to 768 loads) are **not** yet: the load cap is fixed at 192 and the `^G`/`^H` bulk-state decoders assume a single board. The protocol path is understood — multi-system uses the per-system `^gs`/`^hs` status queries plus the global 001–768 command index — so adding it is a contained, opt-in change, **but it can't be verified without a 2–4 panel system to test against.** If you have one and want to help, please open an issue.
 
@@ -212,6 +223,10 @@ What you'll see at debug level:
 - `send:` / `sendrecv:` / `recv:` — commands HA sends and their responses.
 - `switch event: idx=44 button=1 action=tap` / `load event:` / `scene event:` — the **decoded** interpretation of each push event. Compare the `idx` here against the physical device you operated to confirm the mapping (handy for the experimental Elegance switch import).
 
+## Upgrading to v3
+
+Version 3 gives each JetStream unit its own device and replaces the keypad button switches. It needs Home Assistant 2026.12 or later. An existing bridge is not changed until you choose to move it. See [docs/UPGRADING_TO_V3.md](docs/UPGRADING_TO_V3.md).
+
 ## Migration from v1
 
 Upgrading from the separate v1 integrations (`centralite_elegance` / `centralite_jetstream`)? v2 adopts your existing entities in place, but the steps must be done in a specific order. Follow **[docs/MIGRATING_FROM_V1.md](docs/MIGRATING_FROM_V1.md)** before installing.
@@ -240,7 +255,7 @@ The integration tests (coordinator, config flow, entities, migration) need the
 Home Assistant test harness:
 
 ```
-pip install pytest-homeassistant-custom-component serialx
+pip install pytest-homeassistant serialx
 pytest
 ```
 

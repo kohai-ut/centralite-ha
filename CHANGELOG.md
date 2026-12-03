@@ -4,6 +4,42 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-02
+
+Version 3. JetStream changes how it appears in Home Assistant; Elegance is unchanged. See [docs/UPGRADING_TO_V3.md](docs/UPGRADING_TO_V3.md).
+
+### Breaking
+
+- **Requires Home Assistant 2026.12 or newer.** On an older Home Assistant, stay on v2.0.x.
+- **JetStream keypad button switches are replaced when a bridge moves to the new layout** ([#41](https://github.com/kohai-ut/centralite-ha/issues/41)). An existing bridge is not changed on update: it keeps its layout and its switches until you choose **Configure → Move to one device per JetStream unit**, which shows what will change first. A notice under Settings → Repairs explains this. The old layout keeps working and gets no new features; a later major version will remove it, with notice beforehand and no date set.
+
+### Added
+
+- **One Home Assistant device per JetStream unit** ([#40](https://github.com/kohai-ut/centralite-ha/issues/40)). Each dimmer, switch and keypad is its own device linked to the bridge, named from the JetStream project, with its own area. Lights keep their entity IDs, names, icons and areas when a bridge moves. New installs start on this layout.
+- **Event and button entities for JetStream keypad buttons** ([#41](https://github.com/kohai-ut/centralite-ha/issues/41)). "Button N" records presses at the wall (a tap is a single press; a hold is a long press start and end; a double tap is two single presses). "Tap button N" presses the button from Home Assistant. "Hold button N", off by default, holds it for two seconds.
+- **Add, change and remove JetStream devices after setup** ([#42](https://github.com/kohai-ut/centralite-ha/issues/42), requested by @pgyrogear, whose patch supplied the batch format and two cases the plan had missed). From Configure: add a device, add several from a list, change a light between dimmer and on/off, or remove a device.
+- **Delete on a JetStream device's own page** removes that device, the same as Configure → Remove a device.
+- **Reconfigure from the JetStream project file.** Available once a bridge is on the new layout. After a system is reprogrammed, the bridge entry's Reconfigure option re-reads the `.jts` file, shows every difference and applies what you confirm. A device whose Device ID changed keeps its entities, names, area and history. Nothing is removed unless chosen. **Change a device's ID** in Configure does the same for one device. (Problem reported by @pgyrogear in [#43](https://github.com/kohai-ut/centralite-ha/issues/43).)
+- **Keypad buttons: what each one controls.** The import now keeps the device or scene each keypad button acts on, which the project file records and earlier versions discarded. Configure lists it for every button, and it appears in the Remove a keypad button list and in diagnostics. Buttons are still named by number. An existing bridge gets the data the first time it is reconfigured from the project file.
+- **Remove a keypad button** and **Remove a scene** from Configure (requested by @pgyrogear).
+- **Device ID shown on each JetStream device page**, as a diagnostic entity, and a **Download diagnostics** file listing every stored ID and name (need reported by @pgyrogear).
+- **Labels for the button device triggers.** The automation editor now shows "tapped", "pressed (JetStream: held)" and "released (JetStream: after a hold)" instead of raw words (reported by @pgyrogear).
+
+### Changed
+
+- A light the bridge has not reported on since a restart or reload keeps its last known state. Before, it showed off until it was next used. This mainly helps JetStream units that miss the level query.
+- A JetStream unit device does not offer the old button device triggers. Its buttons are event entities, which work with Home Assistant's Button pressed, Button held and Button hold ended triggers (2026.12). The bridge device still lists every button, so existing automations are unaffected.
+- Fallback entity names ("Load 001" and so on) and "Sync Clock" now come from the translation file. The text and entity IDs are unchanged.
+- README: taps sent from Home Assistant do not fire JetStream button events or triggers (the README previously said they did).
+
+### Fixed
+
+- Replaced two Home Assistant device-registry calls that stop working in Home Assistant 2027.8.
+
+### Development
+
+- Tests run with Home Assistant's official `pytest-homeassistant` plugin, against the current Home Assistant release.
+
 ## [2.0.2] - 2026-11-15
 
 ### Added

@@ -34,7 +34,7 @@ Do this in one maintenance window. The bridge's serial port can only be held by 
 
 3. **Restart Home Assistant.** Your v1 entities are now orphaned in the registry (any v1 config entry shows "integration not found").
 
-4. **Install v2 via HACS** as a custom repository (see [Installation](../README.md#installation-hacs-custom-repository) above), then **restart**.
+4. **Install from the Marketplace** (HACS before Home Assistant 2026.11) by its repository link (see [Installation](../README.md#installation)), then **restart**.
 
 5. **Settings → Devices & Services → Add Integration → Centralite.** Pick the system type and serial port, and optionally paste your `.elg`/`.jts` for friendly names. On load, v2 renames the orphaned unique_ids to its scheme and adopts them. **Add it once per bridge** if you run both an Elegance and a JetStream.
 

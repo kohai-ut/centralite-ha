@@ -1,7 +1,10 @@
 """Shared fixtures for the Home Assistant integration tests.
 
 These tests need the HA test harness:
-    pip install pytest-homeassistant-custom-component serialx
+    pip install pytest-homeassistant serialx
+
+(the official plugin, published with each Home Assistant release; its
+``hass`` fixture enables custom integrations by itself).
 
 The pure protocol/parser/migration tests (test_protocol_*, test_parsers_*,
 test_migrate) do NOT import this module's HA fixtures and still run standalone
@@ -12,16 +15,8 @@ from __future__ import annotations
 
 import asyncio
 
-import pytest
-
 from custom_components.centralite.protocol import CentraliteProtocol, LoadEvent
 from custom_components.centralite.protocol.common import ProtocolError
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    """Let HA discover custom_components/centralite during tests."""
-    yield
 
 
 class FakeProtocol(CentraliteProtocol):
@@ -117,11 +112,23 @@ class FakeProtocol(CentraliteProtocol):
     async def deactivate_scene(self, idx: int) -> None:
         self.calls.append(("deactivate_scene", idx))
 
-    async def press_switch(self, idx: int, *, auto_release: bool = True) -> None:
-        self.calls.append(("press_switch", idx))
+    async def press_switch(
+        self, idx: int, *, button: int | None = None, auto_release: bool = True
+    ) -> None:
+        # Elegance callers pass no button; JetStream callers always do.
+        self.calls.append(
+            ("press_switch", idx) if button is None else ("press_switch", idx, button)
+        )
 
-    async def release_switch(self, idx: int) -> None:
-        self.calls.append(("release_switch", idx))
+    async def release_switch(self, idx: int, *, button: int | None = None) -> None:
+        self.calls.append(
+            ("release_switch", idx)
+            if button is None
+            else ("release_switch", idx, button)
+        )
+        if getattr(self, "fail_release_once", False):
+            self.fail_release_once = False
+            raise ProtocolError("release not acknowledged")
 
     async def tap_switch(self, idx: int, *, button: int = 1) -> None:
         self.calls.append(("tap_switch", idx, button))

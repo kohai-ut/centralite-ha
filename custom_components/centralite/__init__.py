@@ -15,12 +15,13 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
+    from homeassistant.helpers.device_registry import DeviceEntry
 
 _LOGGER = logging.getLogger(__name__)
 
 # Plain strings so this constant doesn't require importing the Platform enum
 # at module load (which would force a homeassistant import).
-PLATFORMS: list[str] = ["button", "light", "switch"]
+PLATFORMS: list[str] = ["button", "event", "light", "sensor", "switch"]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -58,6 +59,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await async_migrate_entries(hass, entry)
 
     coordinator = CentraliteCoordinator(hass, entry, protocol)
+
+    # Register the bridge itself rather than leaving it to whichever entity
+    # loads first: unit devices link to it, button events name it, and a
+    # JetStream bridge may have no entities of its own.
+    from homeassistant.helpers import device_registry as dr
+
+    from .const import MANUFACTURER
+
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        name=coordinator.device_name,
+        manufacturer=MANUFACTURER,
+        model=coordinator.system_label,
+    )
+
+    _remove_button_switches_on_per_device(hass, entry)
+    _update_layout_notice(hass, entry)
+
     try:
         await coordinator.async_init()
     except Exception as e:
@@ -67,6 +87,68 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
+
+
+def _layout_issue_id(entry: ConfigEntry) -> str:
+    return f"jetstream_layout_{entry.entry_id}"
+
+
+def _update_layout_notice(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Tell the owner of a single-bridge JetStream entry that it will move.
+
+    One notice per entry, covering the layout and its button switches. It is
+    raised on every load while the entry is on the old layout and cleared
+    once it has moved.
+    """
+    from homeassistant.helpers import issue_registry as ir
+
+    from .const import CONF_SYSTEM_TYPE, DOMAIN, SYSTEM_JETSTREAM
+    from .jetstream_devices import is_per_device
+
+    issue_id = _layout_issue_id(entry)
+    if entry.data.get(CONF_SYSTEM_TYPE) != SYSTEM_JETSTREAM or is_per_device(
+        entry.data
+    ):
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="jetstream_layout_deprecated",
+        translation_placeholders={"title": entry.title},
+    )
+
+
+def _remove_button_switches_on_per_device(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> None:
+    """Drop the old JetStream button switches once an entry is per-device.
+
+    An entry has the button switches (original layout) or the event and
+    button entities (per-device layout), never both. Moving to per-device is
+    the user's explicit choice, made after a preview that lists these
+    switches; this only carries it out, and does nothing on later loads.
+    """
+    from homeassistant.helpers import entity_registry as er
+
+    from .const import DOMAIN
+    from .jetstream_devices import is_per_device
+
+    if not is_per_device(entry.data):
+        return
+    registry = er.async_get(hass)
+    prefix = f"{entry.entry_id}_button_"
+    for row in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if (
+            row.domain == "switch"
+            and row.platform == DOMAIN
+            and row.unique_id.startswith(prefix)
+        ):
+            _LOGGER.info("Removing retired button switch %s", row.entity_id)
+            registry.async_remove(row.entity_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -81,6 +163,44 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return unload_ok
 
 
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: ConfigEntry, device: DeviceEntry
+) -> bool:
+    """Allow Delete on a JetStream unit's device page.
+
+    Home Assistant removes the device and its entities once this returns
+    True. The unit is also taken out of the stored device lists here, or the
+    next load would create it again. The bridge device cannot be deleted
+    this way; remove the integration entry for that.
+    """
+    from .jetstream_devices import (
+        DeviceEditError,
+        parse_unit_identifier,
+        remove_unit,
+    )
+
+    idx = next(
+        (
+            parsed
+            for identifier in device.identifiers
+            if (parsed := parse_unit_identifier(entry.entry_id, identifier))
+            is not None
+        ),
+        None,
+    )
+    if idx is None:
+        return False
+    try:
+        data, options = remove_unit(entry.data, entry.options, idx)
+    except DeviceEditError:
+        # Already gone from the lists: a leftover device, safe to delete.
+        return True
+    _LOGGER.info("Removing JetStream device %03d at the user's request", idx)
+    # The entry's update listener reloads it once.
+    hass.config_entries.async_update_entry(entry, data=data, options=options)
+    return True
+
+
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Clear the duplicate-Device-ID notice raised at import, if any.
 
@@ -92,6 +212,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     from .const import DOMAIN
 
     ir.async_delete_issue(hass, DOMAIN, f"jts_duplicate_ids_{entry.unique_id}")
+    ir.async_delete_issue(hass, DOMAIN, _layout_issue_id(entry))
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:

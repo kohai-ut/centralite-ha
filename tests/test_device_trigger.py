@@ -5,7 +5,7 @@ from __future__ import annotations
 from homeassistant.const import CONF_DEVICE_ID, CONF_TYPE
 from homeassistant.helpers import device_registry as dr
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.centralite import device_trigger
 from custom_components.centralite.const import (
@@ -141,3 +141,120 @@ async def test_device_trigger_fires_automation(hass):
     )
     await hass.async_block_till_done()
     assert len(fired) == 1
+
+
+# --- Per-device layout: triggers on a unit device -------------------------
+
+
+def _unit_device(hass, entry, idx):
+    from custom_components.centralite.jetstream_devices import unit_identifier
+
+    return dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={unit_identifier(entry.entry_id, idx)},
+    )
+
+
+async def test_unit_device_offers_no_device_triggers(hass):
+    """A unit's buttons are event entities; the old triggers are not offered.
+
+    They would sit beside Home Assistant's own button triggers under raw
+    names, and list buttons the unit does not have.
+    """
+    entry, _bridge = _entry_and_device(
+        hass, SYSTEM_JETSTREAM, {CONF_LOAD_IDS: [44, 45], CONF_BUTTON_IDS: [[44, 1]]}
+    )
+    unit = _unit_device(hass, entry, 44)
+    assert await device_trigger.async_get_triggers(hass, unit.id) == []
+
+
+async def test_bridge_device_still_lists_every_unit(hass):
+    entry, bridge = _entry_and_device(
+        hass, SYSTEM_JETSTREAM, {CONF_LOAD_IDS: [44, 45]}
+    )
+    _unit_device(hass, entry, 44)
+    triggers = await device_trigger.async_get_triggers(hass, bridge.id)
+    assert len(triggers) == 18
+
+
+async def test_unit_not_in_the_entry_data_lists_nothing(hass):
+    """A stale unit device (address since removed) offers no triggers."""
+    entry, _bridge = _entry_and_device(hass, SYSTEM_JETSTREAM, {CONF_LOAD_IDS: [44]})
+    stale = _unit_device(hass, entry, 99)
+    assert await device_trigger.async_get_triggers(hass, stale.id) == []
+
+
+async def test_get_triggers_does_not_use_deprecated_registry_fields(hass, caplog):
+    _entry, bridge = _entry_and_device(hass, SYSTEM_JETSTREAM, {CONF_LOAD_IDS: [44]})
+    await device_trigger.async_get_triggers(hass, bridge.id)
+    assert "config_entries" not in caplog.text
+
+
+async def test_unit_trigger_fires_on_the_bridge_event(hass):
+    """A trigger saved against a unit device runs when the bridge's event arrives.
+
+    Button events always name the bridge device (unchanged for existing
+    automations), so a unit trigger has to match on the bridge's id.
+    """
+    entry, bridge = _entry_and_device(hass, SYSTEM_JETSTREAM, {CONF_LOAD_IDS: [44]})
+    unit = _unit_device(hass, entry, 44)
+    fired = []
+    hass.bus.async_listen("centralite_test_fired", lambda e: fired.append(e))
+
+    assert await async_setup_component(
+        hass,
+        "automation",
+        {
+            "automation": {
+                "trigger": {
+                    "platform": "device",
+                    "domain": DOMAIN,
+                    "device_id": unit.id,
+                    "type": "tap",
+                    "subtype": button_subtype(44, 2),
+                },
+                "action": {"event": "centralite_test_fired"},
+            }
+        },
+    )
+    await hass.async_block_till_done()
+
+    hass.bus.async_fire(
+        EVENT_BUTTON,
+        {
+            CONF_DEVICE_ID: bridge.id,
+            CONF_TYPE: "tap",
+            CONF_SUBTYPE: button_subtype(44, 2),
+        },
+    )
+    await hass.async_block_till_done()
+    assert len(fired) == 1
+
+    # Another unit's button on the same bridge does not run it.
+    hass.bus.async_fire(
+        EVENT_BUTTON,
+        {
+            CONF_DEVICE_ID: bridge.id,
+            CONF_TYPE: "tap",
+            CONF_SUBTYPE: button_subtype(45, 2),
+        },
+    )
+    await hass.async_block_till_done()
+    assert len(fired) == 1
+
+
+def test_every_trigger_type_has_a_label():
+    """The automation editor shows raw action words unless each has a label."""
+    import json
+    from pathlib import Path
+
+    path = Path(device_trigger.__file__).parent / "translations" / "en.json"
+    labels = json.loads(path.read_text(encoding="utf-8"))["device_automation"][
+        "trigger_type"
+    ]
+    assert set(labels) == set(device_trigger.TRIGGER_TYPES)
+    # Each label keeps the button it refers to.
+    assert all("{subtype}" in text for text in labels.values())
+    # "press" and "release" only fire on a hold on JetStream; the label says so.
+    assert "held" in labels["press"]
+    assert "hold" in labels["release"]

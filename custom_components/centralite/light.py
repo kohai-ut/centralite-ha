@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode, LightEntity
+from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
     CONF_DISABLED_LOADS,
@@ -47,7 +49,7 @@ async def async_setup_entry(
     )
 
 
-class CentraliteLight(CentraliteBaseEntity, LightEntity):
+class CentraliteLight(CentraliteBaseEntity, LightEntity, RestoreEntity):
     """A single Centralite-controlled load.
 
     Dimmable loads use ColorMode.BRIGHTNESS; on/off relays use ColorMode.ONOFF
@@ -63,7 +65,7 @@ class CentraliteLight(CentraliteBaseEntity, LightEntity):
         dimmable: bool = True,
         enabled_default: bool = True,
     ) -> None:
-        super().__init__(coordinator)
+        super().__init__(coordinator, unit_idx=idx)
         self._idx = idx
         self._dimmable = dimmable
         self._attr_entity_registry_enabled_default = enabled_default
@@ -71,8 +73,41 @@ class CentraliteLight(CentraliteBaseEntity, LightEntity):
         self._attr_color_mode = mode
         self._attr_supported_color_modes = {mode}
         self._attr_unique_id = f"{self._entry_id}_load_{idx:03d}"
-        names = coordinator.config_entry.options.get(OPT_LOAD_NAMES, {})
-        self._attr_name = names.get(str(idx), f"Load {idx:03d}")
+        if self._on_unit:
+            # The light is the main entity of its unit: the device carries the
+            # imported name, so the light has none of its own.
+            self._attr_name = None
+        else:
+            names = coordinator.config_entry.options.get(OPT_LOAD_NAMES, {})
+            self._set_name(names.get(str(idx)), "load", id=f"{idx:03d}")
+
+    async def async_added_to_hass(self) -> None:
+        """Start from the last known state when the bridge has said nothing.
+
+        A bridge with a bulk query (Elegance) has already reported every load
+        by now, and that always wins. JetStream is asked one load at a time in
+        the background, and a unit with a weak radio link may never answer;
+        without this its light would read "off" after every restart or reload
+        until someone used it. Any later report replaces the restored value.
+        """
+        await super().async_added_to_hass()
+        loads = self.coordinator.data["loads"]
+        if self._idx in loads:
+            return
+        last = await self.async_get_last_state()
+        if last is None or last.state not in (STATE_ON, STATE_OFF):
+            return
+        if self._idx in loads:  # a report arrived while we were reading
+            return
+        on = last.state == STATE_ON
+        level = 0
+        if on:
+            brightness = last.attributes.get(ATTR_BRIGHTNESS)
+            if self._dimmable and isinstance(brightness, (int, float)):
+                level = min(99, max(1, round(brightness / 255 * 99)))
+            else:
+                level = 99
+        loads[self._idx] = {"on": on, "level": level}
 
     @property
     def _state(self) -> dict[str, Any]:
