@@ -47,6 +47,7 @@ from .const import (
     SYSTEM_LABELS,
 )
 from .elegance_devices import (
+    is_per_load,
     reporting_gaps,
     reporting_placeholders,
     stored_reporting,
@@ -349,9 +350,9 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     self._options[OPT_NONDIMMABLE_LOADS] = sorted(nondimmable)
 
                 title = f"Centralite {SYSTEM_LABELS[self._data[CONF_SYSTEM_TYPE]]}"
-                if self._data[CONF_SYSTEM_TYPE] == SYSTEM_JETSTREAM:
-                    # New JetStream installs start on one device per unit.
-                    self._data[CONF_TOPOLOGY] = TOPOLOGY_PER_DEVICE
+                # New installs start on one device per JetStream unit, or per
+                # Elegance load. Only an existing entry is ever on the old layout.
+                self._data[CONF_TOPOLOGY] = TOPOLOGY_PER_DEVICE
                 # Only once nothing else can reject the import.
                 self._report_duplicate_device_ids(jts_duplicates)
                 notice = self._elegance_reporting_notice()
@@ -709,6 +710,16 @@ class CentraliteOptionsFlow(OptionsFlow):
             # one device per unit from here. Devices are edited after the move.
             return self.async_show_menu(
                 step_id="init", menu_options=["settings", "organize"]
+            )
+        if (
+            user_input is None
+            and data.get(CONF_SYSTEM_TYPE) == SYSTEM_ELEGANCE
+            and not is_per_load(data)
+        ):
+            # An Elegance entry still on the single panel device can move to
+            # one device per load from here.
+            return self.async_show_menu(
+                step_id="init", menu_options=["settings", "organize_loads"]
             )
         return await self._settings_form("init", user_input)
 
@@ -1249,6 +1260,17 @@ class CentraliteOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Preview and confirm the move to one device per JetStream unit."""
+        return await self._organize("organize", user_input)
+
+    async def async_step_organize_loads(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Preview and confirm the move to one device per Elegance load."""
+        return await self._organize("organize_loads", user_input)
+
+    async def _organize(
+        self, step_id: str, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
         from .topology_migrate import async_prepare_units, build_preview
 
         entry = self.config_entry
@@ -1272,7 +1294,7 @@ class CentraliteOptionsFlow(OptionsFlow):
             errors["confirm"] = "confirm_required"
 
         return self.async_show_form(
-            step_id="organize",
+            step_id=step_id,
             data_schema=vol.Schema(
                 {vol.Required("confirm", default=False): BooleanSelector()}
             ),

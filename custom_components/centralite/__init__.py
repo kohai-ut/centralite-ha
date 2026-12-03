@@ -96,8 +96,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
-def _layout_issue_id(entry: ConfigEntry) -> str:
-    return f"jetstream_layout_{entry.entry_id}"
+def _layout_issue_id(entry: ConfigEntry, system: str = "jetstream") -> str:
+    return f"{system}_layout_{entry.entry_id}"
 
 
 def _update_layout_notice(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -109,13 +109,29 @@ def _update_layout_notice(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """
     from homeassistant.helpers import issue_registry as ir
 
-    from .const import CONF_SYSTEM_TYPE, DOMAIN, SYSTEM_JETSTREAM
+    from .const import CONF_SYSTEM_TYPE, DOMAIN, SYSTEM_ELEGANCE, SYSTEM_JETSTREAM
+    from .elegance_devices import is_per_load
     from .jetstream_devices import is_per_device
 
+    system = entry.data.get(CONF_SYSTEM_TYPE)
+    if system == SYSTEM_ELEGANCE:
+        # The same kind of notice for an Elegance panel still on one device.
+        issue_id = _layout_issue_id(entry, "elegance")
+        if is_per_load(entry.data):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+            return
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="elegance_layout_deprecated",
+            translation_placeholders={"title": entry.title},
+        )
+        return
     issue_id = _layout_issue_id(entry)
-    if entry.data.get(CONF_SYSTEM_TYPE) != SYSTEM_JETSTREAM or is_per_device(
-        entry.data
-    ):
+    if system != SYSTEM_JETSTREAM or is_per_device(entry.data):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
         return
     ir.async_create_issue(
@@ -226,6 +242,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
     ir.async_delete_issue(hass, DOMAIN, f"jts_duplicate_ids_{entry.unique_id}")
     ir.async_delete_issue(hass, DOMAIN, _layout_issue_id(entry))
+    ir.async_delete_issue(hass, DOMAIN, _layout_issue_id(entry, "elegance"))
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
