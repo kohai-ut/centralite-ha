@@ -202,13 +202,13 @@ async def test_flipping_the_flag_relinks_the_same_rows(hass):
     assert _panel(hass, entry).id == panel.id
 
 
-async def test_jetstream_tap_and_event_entities_are_not_created_for_elegance(hass):
+async def test_jetstream_unit_entities_are_not_created_for_elegance(hass):
     """Nothing JetStream-specific leaks onto an Elegance per-load entry."""
     entry = _entry(hass, per_load=True)
     await _setup(hass, entry)
     reg = er.async_get(hass)
-    rows = er.async_entries_for_config_entry(reg, entry.entry_id)
-    assert not [r for r in rows if r.domain == "event"]
-    assert [r.unique_id for r in rows if r.domain == "button"] == [
-        f"{entry.entry_id}_sync_clock"
+    unique_ids = [
+        r.unique_id for r in er.async_entries_for_config_entry(reg, entry.entry_id)
     ]
+    # JetStream's per-unit entities all carry "_button_" or "_unit_id_".
+    assert not [u for u in unique_ids if "_button_" in u or "_unit_id_" in u]

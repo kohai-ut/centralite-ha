@@ -17,7 +17,14 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.const import EntityCategory
 from homeassistant.util import dt as dt_util
 
-from .const import BUTTON_HOLD_SECONDS, CONF_BUTTON_IDS, DOMAIN
+from .const import (
+    BUTTON_HOLD_SECONDS,
+    CONF_BUTTON_IDS,
+    CONF_SWITCH_IDS,
+    DOMAIN,
+    OPT_SWITCH_NAMES,
+)
+from .elegance_devices import is_per_load
 from .entity import CentraliteBaseEntity
 from .jetstream_devices import is_per_device
 from .protocol.common import ProtocolError
@@ -40,6 +47,11 @@ async def async_setup_entry(
     coordinator: CentraliteCoordinator = hass.data[DOMAIN][entry.entry_id]
     if coordinator.protocol.supports_clock:
         async_add_entities([CentraliteSyncClockButton(coordinator)])
+    if is_per_load(entry.data):
+        async_add_entities(
+            CentraliteInputTapButton(coordinator, idx)
+            for idx in entry.data.get(CONF_SWITCH_IDS, [])
+        )
     if is_per_device(entry.data):
         entities: list[ButtonEntity] = []
         for pair in entry.data.get(CONF_BUTTON_IDS, []):
@@ -134,3 +146,26 @@ class CentraliteHoldButton(CentraliteBaseEntity, ButtonEntity):
                     err,
                 )
                 await protocol.release_switch(dev, button=btn)
+
+
+class CentraliteInputTapButton(CentraliteBaseEntity, ButtonEntity):
+    """Tap one Elegance input from Home Assistant: press, then release.
+
+    The panel then does whatever that input is programmed to do. Presses at
+    the wall are reported by the matching event entity, not here.
+    """
+
+    def __init__(self, coordinator: CentraliteCoordinator, idx: int) -> None:
+        super().__init__(coordinator)
+        self._idx = idx
+        self._attr_unique_id = f"{self._entry_id}_input_tap_{idx:03d}"
+        name = coordinator.config_entry.options.get(OPT_SWITCH_NAMES, {}).get(str(idx))
+        if name:
+            self._attr_translation_key = "tap_input"
+            self._attr_translation_placeholders = {"name": name}
+        else:
+            self._attr_translation_key = "tap_input_number"
+            self._attr_translation_placeholders = {"id": f"{idx:03d}"}
+
+    async def async_press(self) -> None:
+        await self.coordinator.async_tap_input(self._idx)

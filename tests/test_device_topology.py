@@ -264,7 +264,7 @@ async def test_elegance_reads_the_flag_its_own_way(hass):
     bridge = _bridge(hass, entry)
     assert _unit(hass, entry, 1) is None
     assert _row(hass, entry, "light", "load_001").device_id != bridge.id
-    assert _row(hass, entry, "switch", "switch_005").device_id == bridge.id
+    assert _row(hass, entry, "event", "input_event_005").device_id == bridge.id
     assert len(dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)) == 2
 
 

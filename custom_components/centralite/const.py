@@ -68,6 +68,11 @@ CONF_SUBTYPE: Final = "subtype"
 # (measured), so this leaves a clear margin.
 BUTTON_HOLD_SECONDS: Final = 2.0
 
+# An Elegance panel reports a press sent to it on RS-232 as if it were a wall
+# press (measured: about 30 ms after the command). A report for the same
+# input arriving within this long of our own command is that echo.
+INPUT_ECHO_SECONDS: Final = 2.0
+
 
 def button_subtype(device_idx: int, button: int) -> str:
     """Stable subtype string identifying one keypad button.

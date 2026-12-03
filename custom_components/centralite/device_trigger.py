@@ -36,6 +36,7 @@ from .const import (
     SYSTEM_JETSTREAM,
     button_subtype,
 )
+from .elegance_devices import is_per_load
 from .jetstream_devices import parse_unit_identifier, unit_addresses
 from .protocol.jetstream import JETSTREAM_MAX_BUTTONS_PER_SWITCH
 
@@ -113,6 +114,12 @@ async def async_get_triggers(
             for button in range(1, JETSTREAM_MAX_BUTTONS_PER_SWITCH + 1):
                 subtype = button_subtype(device_idx, button)
                 triggers += [_trigger(device_id, t, subtype) for t in TRIGGER_TYPES]
+    elif is_per_load(entry.data):
+        # One device per load: every input is an event entity on the panel,
+        # and Home Assistant's own button triggers work on those. Offering
+        # these as well would list each input twice on one device. A trigger
+        # already saved still attaches and fires.
+        pass
     else:
         # Elegance switches have no separate button index (button 0) and never
         # report a "tap".

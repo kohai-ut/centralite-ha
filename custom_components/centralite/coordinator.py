@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from time import monotonic
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import CONF_DEVICE_ID, CONF_TYPE
@@ -31,6 +32,7 @@ from .const import (
     DEFAULT_POLL_INTERVAL,
     DOMAIN,
     EVENT_BUTTON,
+    INPUT_ECHO_SECONDS,
     OPT_POLL_INTERVAL,
     OPT_SYNC_CLOCK_ON_CONNECT,
     SYSTEM_LABELS,
@@ -101,6 +103,9 @@ class CentraliteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._shutting_down = False
         self._load_refresh_task: asyncio.Task[None] | None = None
         self._button_listeners: list[Callable[[SwitchEvent], None]] = []
+        # Reports we expect back from the panel for presses we sent:
+        # (input, action) -> deadlines. See async_tap_input.
+        self._expected_echoes: dict[tuple[int, str], list[float]] = {}
         protocol.set_load_event_callback(self._on_load_event)
         protocol.set_switch_event_callback(self._on_switch_event)
         protocol.set_scene_event_callback(self._on_scene_event)
@@ -312,9 +317,45 @@ class CentraliteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # until the next event clears it.
         self.data["switches"][key] = event.action != "release"
         self.async_set_updated_data(self.data)
-        for listener in list(self._button_listeners):
-            listener(event)
+        # Listeners are told about presses at the wall only. The bus event
+        # below predates that distinction and keeps reporting everything.
+        if not self._is_echo(event):
+            for listener in list(self._button_listeners):
+                listener(event)
         self._fire_button_event(event)
+
+    async def async_tap_input(self, idx: int) -> None:
+        """Press and release an Elegance input from Home Assistant.
+
+        The panel announces the press and release it was just told to make,
+        exactly as it does for a wall press. They are noted here first so
+        the reports can be recognised and kept from the event entity.
+        """
+        deadline = monotonic() + INPUT_ECHO_SECONDS
+        for action in ("press", "release"):
+            self._expected_echoes.setdefault((idx, action), []).append(deadline)
+        try:
+            await self.protocol.press_switch(idx)
+        except BaseException:
+            # Nothing was sent (or only part): do not wait for its echo.
+            for action in ("press", "release"):
+                pending = self._expected_echoes.get((idx, action), [])
+                if deadline in pending:
+                    pending.remove(deadline)
+            raise
+
+    def _is_echo(self, event: SwitchEvent) -> bool:
+        """True if this report answers a press Home Assistant sent."""
+        pending = self._expected_echoes.get((event.idx, event.action))
+        if not pending:
+            return False
+        now = monotonic()
+        while pending and pending[0] < now:
+            pending.pop(0)  # that echo never came
+        if not pending:
+            return False
+        pending.pop(0)
+        return True
 
     @callback
     def async_add_button_listener(

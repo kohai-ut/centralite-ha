@@ -266,7 +266,9 @@ async def test_moving_to_per_device_removes_the_old_button_switches(hass):
     assert _row(hass, entry, "light", "load_055").id == light.id
 
 
-async def test_elegance_gets_no_keypad_button_entities(hass):
+async def test_elegance_gets_no_jetstream_keypad_button_entities(hass):
+    """Elegance has its own input entities (test_elegance_inputs.py), never the
+    JetStream per-unit button ones."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         data={
@@ -286,6 +288,8 @@ async def test_elegance_gets_no_keypad_button_entities(hass):
         await hass.async_block_till_done()
 
     reg = er.async_get(hass)
-    domains = {r.domain for r in er.async_entries_for_config_entry(reg, entry.entry_id)}
-    assert "event" not in domains
-    assert _row(hass, entry, "switch", "switch_005") is not None
+    unique_ids = [
+        r.unique_id for r in er.async_entries_for_config_entry(reg, entry.entry_id)
+    ]
+    assert not [u for u in unique_ids if "_button_" in u]
+    assert f"{entry.entry_id}_input_event_005" in unique_ids
