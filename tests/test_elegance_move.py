@@ -269,3 +269,83 @@ async def test_a_new_elegance_import_starts_on_the_per_load_layout(hass):
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert is_per_load(result["data"])
+
+
+# --- lights that carry their own stored name --------------------------------
+
+
+async def _rename(hass, entry, suffix, name):
+    row = _row(hass, entry, "light", suffix)
+    er.async_get(hass).async_update_entity(row.entity_id, name=name)
+    await hass.async_block_till_done()
+    return row
+
+
+async def _move(hass, entry, proto, **extra):
+    result = await _open_move(hass, entry)
+    with patch(_ELG, return_value=proto):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"confirm": True, **extra}
+        )
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_move_screen_offers_the_name_choice_only_when_a_light_has_its_own_name(hass):
+    entry = _entry(hass)
+    await _setup(hass, entry)
+    result = await _open_move(hass, entry)
+    assert "light_names" not in {str(k.schema) for k in result["data_schema"].schema}
+
+    row = await _rename(hass, entry, "load_005", "Bath cans")
+    result = await _open_move(hass, entry)
+    assert "light_names" in {str(k.schema) for k in result["data_schema"].schema}
+    # Both names are shown: Home Assistant's, then the file's.
+    assert f"{row.entity_id}: Bath cans \u2192 Master Bath" in (
+        result["description_placeholders"]["renamed"]
+    )
+
+
+async def test_by_default_the_users_name_moves_onto_the_device(hass):
+    entry = _entry(hass)
+    proto = await _setup(hass, entry)
+    before = await _rename(hass, entry, "load_005", "Bath cans")
+    await _move(hass, entry, proto)
+
+    device = _load(hass, entry, 5)
+    assert device.name == "Master Bath"  # what the file says, kept underneath
+    assert device.name_by_user == "Bath cans"
+    after = _row(hass, entry, "light", "load_005")
+    assert after.entity_id == before.entity_id and after.id == before.id
+    # The light is the main entity: no name of its own, shown once.
+    assert after.name is None
+    assert hass.states.get(after.entity_id).name == "Bath cans"
+    # A light without its own name is untouched.
+    assert _load(hass, entry, 55).name_by_user is None
+    assert hass.states.get(_row(hass, entry, "light", "load_055").entity_id).name == (
+        "Office - Recessed"
+    )
+
+
+async def test_choosing_the_file_names_drops_the_lights_own_name(hass):
+    entry = _entry(hass)
+    proto = await _setup(hass, entry)
+    before = await _rename(hass, entry, "load_005", "Bath cans")
+    await _move(hass, entry, proto, light_names="from_file")
+
+    device = _load(hass, entry, 5)
+    assert device.name_by_user is None
+    after = _row(hass, entry, "light", "load_005")
+    assert after.entity_id == before.entity_id
+    assert after.name is None
+    assert hass.states.get(after.entity_id).name == "Master Bath"
+
+
+async def test_a_name_equal_to_the_file_name_is_not_copied_to_the_device(hass):
+    entry = _entry(hass)
+    proto = await _setup(hass, entry)
+    await _rename(hass, entry, "load_005", "Master Bath")
+    await _move(hass, entry, proto)
+    assert _load(hass, entry, 5).name_by_user is None
+    row = _row(hass, entry, "light", "load_005")
+    assert hass.states.get(row.entity_id).name == "Master Bath"

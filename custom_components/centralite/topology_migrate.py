@@ -192,3 +192,54 @@ def async_prepare_units(hass: HomeAssistant, entry: ConfigEntry) -> None:
             preserve = getattr(er, "async_preserve_compat_name_as_alias", None)
             if preserve is not None:
                 preserve(hass, light.entity_id)
+
+
+LIGHT_NAMES_KEEP_MINE = "keep_mine"
+LIGHT_NAMES_FROM_FILE = "from_file"
+
+
+@callback
+def renamed_light_names(hass: HomeAssistant, entry: ConfigEntry) -> list[str]:
+    """Lights with a name stored on the entity: "entity: that name -> file name"."""
+    lines: list[str] = []
+    for idx in _addresses(entry):
+        row = _light_row(hass, entry, idx)
+        if row is not None and row.name:
+            file_name = unit_name(entry.options, idx) or f"{idx:03d}"
+            lines.append(f"{row.entity_id}: {row.name} \u2192 {file_name}")
+    return lines
+
+
+@callback
+def async_settle_light_names(
+    hass: HomeAssistant, entry: ConfigEntry, choice: str
+) -> None:
+    """Make each load's light the main entity of its device, shown once.
+
+    A light may carry a name stored on the entity itself (typed in, or left
+    from an older version). On its own device that name would be shown after
+    the device's: "North Garage Light Garage North - Lights". Each load device
+    holds exactly one light, so the light needs no name of its own. With
+    ``LIGHT_NAMES_KEEP_MINE`` the stored name becomes the device's name (as a
+    name set by the user, so the file's name stays underneath); with
+    ``LIGHT_NAMES_FROM_FILE`` it is dropped and the device keeps the file's
+    name. Run after the devices exist and before the layout flag is set.
+    """
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+    for idx in _addresses(entry):
+        row = _light_row(hass, entry, idx)
+        if row is None or not row.name:
+            continue
+        device = dev_reg.async_get_device_by_identifier(
+            _identifier(entry, idx), entry.entry_id
+        )
+        if device is None:
+            continue
+        if (
+            choice == LIGHT_NAMES_KEEP_MINE
+            and device.name_by_user is None
+            and row.name != device.name
+        ):
+            dev_reg.async_update_device(device.id, name_by_user=row.name)
+        ent_reg.async_update_entity(row.entity_id, name=None)

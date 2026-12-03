@@ -1484,9 +1484,19 @@ class CentraliteOptionsFlow(OptionsFlow):
     async def _organize(
         self, step_id: str, user_input: dict[str, Any] | None
     ) -> ConfigFlowResult:
-        from .topology_migrate import async_prepare_units, build_preview
+        from .topology_migrate import (
+            LIGHT_NAMES_FROM_FILE,
+            LIGHT_NAMES_KEEP_MINE,
+            async_prepare_units,
+            async_settle_light_names,
+            build_preview,
+            renamed_light_names,
+        )
 
         entry = self.config_entry
+        # Elegance only: a load device holds one light, so a light's own
+        # stored name is settled as part of the move. JetStream is as it was.
+        per_load_move = step_id == "organize_loads"
         if entry.entry_id not in self.hass.data.get(DOMAIN, {}):
             return self.async_abort(reason="not_loaded")
         preview = build_preview(self.hass, entry)
@@ -1499,6 +1509,12 @@ class CentraliteOptionsFlow(OptionsFlow):
         if user_input is not None:
             if user_input.get("confirm"):
                 async_prepare_units(self.hass, entry)
+                if per_load_move:
+                    async_settle_light_names(
+                        self.hass,
+                        entry,
+                        user_input.get("light_names", LIGHT_NAMES_KEEP_MINE),
+                    )
                 # One data change; the entry's update listener reloads it once.
                 self.hass.config_entries.async_update_entry(
                     entry, data={**entry.data, CONF_TOPOLOGY: TOPOLOGY_PER_DEVICE}
@@ -1506,11 +1522,25 @@ class CentraliteOptionsFlow(OptionsFlow):
                 return self.async_create_entry(title="", data=dict(entry.options))
             errors["confirm"] = "confirm_required"
 
+        schema: dict[Any, Any] = {}
+        renamed = _markdown_list(preview.renamed_lights)
+        if per_load_move:
+            pairs = renamed_light_names(self.hass, entry)
+            renamed = _markdown_list(pairs)
+            if pairs:
+                schema[
+                    vol.Required("light_names", default=LIGHT_NAMES_KEEP_MINE)
+                ] = SelectSelector(
+                    SelectSelectorConfig(
+                        options=[LIGHT_NAMES_KEEP_MINE, LIGHT_NAMES_FROM_FILE],
+                        translation_key="light_names",
+                        mode=SelectSelectorMode.LIST,
+                    )
+                )
+        schema[vol.Required("confirm", default=False)] = BooleanSelector()
         return self.async_show_form(
             step_id=step_id,
-            data_schema=vol.Schema(
-                {vol.Required("confirm", default=False): BooleanSelector()}
-            ),
+            data_schema=vol.Schema(schema),
             errors=errors,
             description_placeholders={
                 "units": str(preview.units),
@@ -1518,6 +1548,6 @@ class CentraliteOptionsFlow(OptionsFlow):
                 "switches": str(len(preview.removed_switches)),
                 "switch_list": _markdown_list(preview.removed_switches),
                 "references": _markdown_list(preview.references),
-                "renamed": _markdown_list(preview.renamed_lights),
+                "renamed": renamed,
             },
         )
