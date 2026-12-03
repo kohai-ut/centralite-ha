@@ -420,3 +420,31 @@ async def test_the_panel_device_cannot_be_deleted(hass, hass_ws_client):
     response = await _delete(hass, hass_ws_client, entry, panel.id)
     assert not response["success"]
     assert entry.data[CONF_LOAD_IDS] == [5, 7, 34]
+
+
+async def test_use_the_names_from_the_file_renames_the_load_device(hass):
+    """Without the tick the held name stays; with it the device follows the file.
+    A name the user set on the device is kept either way."""
+    entry = _entry(hass)
+    proto = await _setup(hass, entry)
+    dev_reg = dr.async_get(hass)
+    assert _load(hass, entry, 5).name == "Master Bath"
+
+    async def reconfigure(**ticks):
+        result = await entry.start_reconfigure_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"elg_text": ELG}
+        )
+        with patch(_ELG, return_value=proto):
+            await hass.config_entries.flow.async_configure(
+                result["flow_id"], {"confirm": True, **ticks}
+            )
+            await hass.async_block_till_done()
+
+    await reconfigure()
+    assert _load(hass, entry, 5).name == "Master Bath"
+    dev_reg.async_update_device(_load(hass, entry, 5).id, name_by_user="Bath cans")
+    await reconfigure(take_names=True)
+    device = _load(hass, entry, 5)
+    assert device.name == "Master Bath-Recessed"
+    assert device.name_by_user == "Bath cans"
