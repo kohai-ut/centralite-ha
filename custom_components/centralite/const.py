@@ -73,6 +73,11 @@ BUTTON_HOLD_SECONDS: Final = 2.0
 # input arriving within this long of our own command is that echo.
 INPUT_ECHO_SECONDS: Final = 2.0
 
+# An Elegance input reported pressed this long with no release is treated as
+# stuck. A full dim sweep of a held button takes about 10 s, and the panel
+# was seen to keep a 45 s hold going, so this is well clear of deliberate use.
+INPUT_STUCK_SECONDS: Final = 60
+
 
 def button_subtype(device_idx: int, button: int) -> str:
     """Stable subtype string identifying one keypad button.
