@@ -40,7 +40,7 @@ Afterwards:
 - Rename a device or move it to another area from its device page. The light takes its name from the device.
 - A light you had renamed yourself keeps your name. To use the device's name instead, turn on **Use device name** in the light's settings.
 
-A notice under **Settings → Repairs** reminds you while a bridge is still on the old layout. In version 4.0, bridges that have not moved will be moved automatically.
+A notice under **Settings → Repairs** reminds you while a bridge is still on the old layout. The old layout keeps working, but new features are only added to the new one. A later major version will remove the old layout; there is no date for that, and it will be announced in Repairs well beforehand.
 
 ## Using the new button entities
 

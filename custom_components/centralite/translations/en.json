@@ -232,7 +232,7 @@
     },
     "jetstream_layout_deprecated": {
       "title": "{title}: move to one device per JetStream unit",
-      "description": "This JetStream bridge still shows every light and keypad button under a single device. A newer layout gives each physical unit its own device, and replaces the keypad button switches with event and button entities.\n\nNothing changes until you choose to move: go to **Settings > Devices & services > Centralite > Configure > Move to one device per JetStream unit**. That screen lists exactly what will change, including the button switches that will be removed.\n\nIn version 4.0, bridges that have not moved will be moved automatically. If you use the button switches in automations or Node-RED flows, move when you are ready to update them."
+      "description": "This JetStream bridge still shows every light and keypad button under a single device. A newer layout gives each physical unit its own device, and replaces the keypad button switches with event and button entities.\n\nNothing changes until you choose to move: go to **Settings > Devices & services > Centralite > Configure > Move to one device per JetStream unit**. That screen lists exactly what will change, including the button switches that will be removed.\n\nThe single-device layout keeps working, but new features are only added to the new one. A later major version will remove the old layout; that will be announced here well beforehand. If you use the button switches in automations or Node-RED flows, move when you are ready to update them."
     }
   },
   "device": {
