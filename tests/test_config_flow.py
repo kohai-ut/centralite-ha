@@ -417,6 +417,11 @@ async def test_options_flow_has_no_append_cr(hass):
     entry = MockConfigEntry(domain=DOMAIN, data=_USER_INPUT, options={})
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    # An Elegance entry on the original layout gets a menu (settings, move).
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "settings"}
+    )
     assert result["type"] is FlowResultType.FORM
     schema_keys = {str(k.schema) for k in result["data_schema"].schema}
     assert OPT_POLL_INTERVAL in schema_keys
@@ -433,6 +438,11 @@ async def test_options_flow_elegance_persists_clock_sync(hass):
     entry = MockConfigEntry(domain=DOMAIN, data=_USER_INPUT, options={})
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    # An Elegance entry on the original layout gets a menu (settings, move).
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "settings"}
+    )
     schema_keys = {str(k.schema) for k in result["data_schema"].schema}
     assert OPT_SYNC_CLOCK_ON_CONNECT in schema_keys  # offered for Elegance
     result = await hass.config_entries.options.async_configure(

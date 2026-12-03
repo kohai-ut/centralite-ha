@@ -86,6 +86,7 @@
         "menu_options": {
           "settings": "Settings",
           "organize": "Move to one device per JetStream unit",
+          "organize_loads": "Move to one device per load",
           "add_device": "Add a device",
           "add_batch": "Add several devices",
           "change_device": "Change a device between dimmer and on/off",
@@ -113,6 +114,13 @@
         "description": "Today every light and keypad button sits under one bridge device. This moves each physical JetStream unit onto its own device, so it can have its own name and area.\n\n**What changes**\n- {units} devices are created, linked to the bridge.\n- {lights} lights move to their device. Their entity IDs, your names, icons and areas are kept.\n- {switches} keypad button switches are removed and replaced. Each button gets an event entity (\"Button N\", for presses at the wall) and a button entity (\"Tap button N\", to press it from Home Assistant).\n- Scenes stay on the bridge.\n- Anything that targets the whole bridge device will no longer include the lights.\n\n**Switches that will be removed**\n{switch_list}\n\n**Home Assistant automations and scripts that use them or target the bridge**\n{references}\n\nThis list covers Home Assistant automations and scripts only. It cannot see Node-RED flows, dashboards or templates; check those yourself.\n\n**Lights you renamed**\n{renamed}\n\nThese keep the name you gave them. To use the device's name instead, turn on \"Use device name\" in the light's settings afterwards.\n\nThis cannot be undone from here. Take a backup first; going back means restoring it.",
         "data": {
           "confirm": "I have a backup and want to move this bridge"
+        }
+      },
+      "organize_loads": {
+        "title": "Move to one device per load",
+        "description": "Today every light, input and scene sits under one panel device. This gives each load its own device, so it can have its own name and area, and replaces the input switches.\n\n**What changes**\n- {units} load devices are created, linked to the panel.\n- {lights} lights move to their device. Their entity IDs, your names, icons and areas are kept.\n- {switches} input switches are removed and replaced. Each input gets an event entity (named as the input, for presses at the wall) and a button entity (\"Tap\" plus the input's name, to press it from Home Assistant).\n- Inputs, scenes and the clock button stay on the panel.\n- The panel stops offering the older \"pressed\" and \"released\" device triggers for new automations. Automations that already use them keep working.\n- Anything that targets the whole panel device will no longer include the lights.\n\n**Switches that will be removed**\n{switch_list}\n\n**Home Assistant automations and scripts that use them or target the panel**\n{references}\n\nThis list covers Home Assistant automations and scripts only. It cannot see Node-RED flows, dashboards or templates; check those yourself.\n\n**Lights you renamed**\n{renamed}\n\nThese keep the name you gave them. To use the device's name instead, turn on \"Use device name\" in the light's settings afterwards.\n\nAn input is only seen at the wall if its Third Party Spontaneous Output is set to Send Data in the Elegance programming software. After moving, use Reconfigure to read your .elg file, so Home Assistant can tell you which inputs and loads do not report.\n\nThis cannot be undone from here. Take a backup first; going back means restoring it.",
+        "data": {
+          "confirm": "I have a backup and want to move this panel"
         }
       },
       "add_device": {
@@ -237,6 +245,10 @@
     "jts_duplicate_ids": {
       "title": "JetStream import: {count} Device ID(s) used more than once",
       "description": "Your JetStream `.jts` file has more than one device with the same Device ID. A Device ID is the address Home Assistant uses to reach a device through the bridge, so only one device per ID could be imported:\n\n{details}\n\nSetup finished and every other device was imported normally.\n\n**To fix it:** in JetStream Designer, give each of these devices its own Device ID and send the change to the device. Then export the `.jts` again, remove this integration entry and add it back with the new file. If the device that was not imported is one you don't need in Home Assistant, you can ignore this notice."
+    },
+    "elegance_layout_deprecated": {
+      "title": "{title}: move to one device per load",
+      "description": "This Elegance panel still shows every light, input and scene under a single device. A newer layout gives each load its own device, and replaces the input switches with event and button entities.\n\nNothing changes until you choose to move: go to **Settings > Devices & services > Centralite > Configure > Move to one device per load**. That screen lists exactly what will change, including the input switches that will be removed.\n\nThe single-device layout keeps working, but new features are only added to the new one. A later major version will remove the old layout; that will be announced here well beforehand. If you use the input switches in automations or Node-RED flows, move when you are ready to update them."
     },
     "jetstream_layout_deprecated": {
       "title": "{title}: move to one device per JetStream unit",
