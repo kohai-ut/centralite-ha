@@ -114,6 +114,7 @@
           "settings": "Settings",
           "organize": "Move to one device per JetStream unit",
           "organize_loads": "Move to one device per load",
+          "inputs": "Inputs and scenes: numbers and what each input controls",
           "add_device": "Add a device",
           "add_batch": "Add several devices",
           "change_device": "Change a device between dimmer and on/off",
@@ -231,6 +232,10 @@
         "data_description": {
           "new_id": "The Device ID shown in JetStream Designer."
         }
+      },
+      "inputs": {
+        "title": "Inputs and scenes",
+        "description": "Each input is shown the way the Elegance programming software shows it, for example B22 (46): STAR board B, input 22, switch number 46. Home Assistant names inputs by the name in the file; use this list to see what each one controls.\n\n**Inputs that control a load** (input \u2192 load)\n{to_loads}\n\n**Inputs that control a scene** (input \u2192 scene)\n{to_scenes}\n\n**Inputs with nothing stored yet**\n{unknown}\n\n**Inputs with Third Party Spontaneous Output set to Don't Send Data.** Home Assistant will not see these pressed at the wall.\n{silent_inputs}\n\n**Loads with Load Report off.** Home Assistant only learns their level at the periodic check.\n{silent_loads}\n\n**Scenes**\n{scenes}\n\nThis is the configuration file as it was last read; the panel cannot report it. If inputs are listed with nothing stored, or the panel has been reprogrammed since, choose Reconfigure in the panel entry's menu and paste the current .elg file.\n\nSubmit goes back to the menu. Nothing is changed."
       },
       "buttons": {
         "title": "Keypad buttons",
