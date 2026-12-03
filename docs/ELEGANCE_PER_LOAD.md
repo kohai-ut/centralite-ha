@@ -38,8 +38,19 @@ Going back means restoring a backup. Take one first.
 
 1. Take a backup.
 2. **Settings → Devices & services → Centralite**, then **Configure** on the Elegance panel, then **Move to one device per load**.
-3. Read the list, tick the box and submit.
+3. Read the list. If it shows **Lights that have their own name**, choose which name each of those devices gets (see below). Tick the box and submit.
 4. Run **Reconfigure** once (next section), so Home Assistant learns which inputs and loads report.
+
+### Lights that have their own name
+
+A light can carry a name stored on the light itself in Home Assistant: one you typed in, or one left from an older version of this integration. Today that name is what you see. On its own device it would be shown after the device's name, for example "North Garage Light Garage North - Lights".
+
+Each load device holds exactly one light, so after the move the light takes its device's name and has none of its own. The move screen lists every such light with both names and asks once, for all of them:
+
+- **Keep the names they have in Home Assistant** (the default): the device is given the light's name.
+- **Use the names from the .elg file**: the light's own name is dropped and the device keeps the file's name.
+
+Entity IDs do not change either way, and any device can be renamed afterwards.
 
 ## Reconfigure: re-reading the `.elg`
 

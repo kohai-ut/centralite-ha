@@ -146,8 +146,9 @@
       },
       "organize_loads": {
         "title": "Move to one device per load",
-        "description": "Today every light, input and scene sits under one panel device. This gives each load its own device, so it can have its own name and area, and replaces the input switches.\n\n**What changes**\n- {units} load devices are created, linked to the panel.\n- {lights} lights move to their device. Their entity IDs, your names, icons and areas are kept.\n- {switches} input switches are removed and replaced. Each input gets an event entity (named as the input, for presses at the wall) and a button entity (\"Tap\" plus the input's name, to press it from Home Assistant).\n- Inputs, scenes and the clock button stay on the panel.\n- The panel stops offering the older \"pressed\" and \"released\" device triggers for new automations. Automations that already use them keep working.\n- Anything that targets the whole panel device will no longer include the lights.\n\n**Switches that will be removed**\n{switch_list}\n\n**Home Assistant automations and scripts that use them or target the panel**\n{references}\n\nThis list covers Home Assistant automations and scripts only. It cannot see Node-RED flows, dashboards or templates; check those yourself.\n\n**Lights you renamed**\n{renamed}\n\nThese keep the name you gave them. To use the device's name instead, turn on \"Use device name\" in the light's settings afterwards.\n\nAn input is only seen at the wall if its Third Party Spontaneous Output is set to Send Data in the Elegance programming software. After moving, use Reconfigure to read your .elg file, so Home Assistant can tell you which inputs and loads do not report.\n\nThis cannot be undone from here. Take a backup first; going back means restoring it.",
+        "description": "Today every light, input and scene sits under one panel device. This gives each load its own device, so it can have its own name and area, and replaces the input switches.\n\n**What changes**\n- {units} load devices are created, linked to the panel.\n- {lights} lights move to their device. Their entity IDs, your names, icons and areas are kept.\n- {switches} input switches are removed and replaced. Each input gets an event entity (named as the input, for presses at the wall) and a button entity (\"Tap\" plus the input's name, to press it from Home Assistant).\n- Inputs, scenes and the clock button stay on the panel.\n- The panel stops offering the older \"pressed\" and \"released\" device triggers for new automations. Automations that already use them keep working.\n- Anything that targets the whole panel device will no longer include the lights.\n\n**Switches that will be removed**\n{switch_list}\n\n**Home Assistant automations and scripts that use them or target the panel**\n{references}\n\nThis list covers Home Assistant automations and scripts only. It cannot see Node-RED flows, dashboards or templates; check those yourself.\n\n**Lights that have their own name in Home Assistant** (that name \u2192 the name in the .elg file)\n{renamed}\n\nThese lights carry a name stored on the light itself, typed in at some point or left from an older version. Each load device holds one light, so after the move the light takes its device's name and has none of its own. Choose below which name the device gets. Entity IDs do not change either way, and a device can be renamed afterwards.\n\nAn input is only seen at the wall if its Third Party Spontaneous Output is set to Send Data in the Elegance programming software. After moving, use Reconfigure to read your .elg file, so Home Assistant can tell you which inputs and loads do not report.\n\nThis cannot be undone from here. Take a backup first; going back means restoring it.",
         "data": {
+          "light_names": "Lights that have their own name",
           "confirm": "I have a backup and want to move this panel"
         }
       },
@@ -359,6 +360,12 @@
     }
   },
   "selector": {
+    "light_names": {
+      "options": {
+        "keep_mine": "Keep the names they have in Home Assistant",
+        "from_file": "Use the names from the .elg file"
+      }
+    },
     "device_type": {
       "options": {
         "dimmer": "Dimmer",
