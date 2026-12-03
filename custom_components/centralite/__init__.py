@@ -195,18 +195,38 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: ConfigEntry, device: DeviceEntry
 ) -> bool:
-    """Allow Delete on a JetStream unit's device page.
+    """Allow Delete on a JetStream unit's or an Elegance load's device page.
 
     Home Assistant removes the device and its entities once this returns
     True. The unit is also taken out of the stored device lists here, or the
     next load would create it again. The bridge device cannot be deleted
     this way; remove the integration entry for that.
     """
+    from .const import CONF_LOAD_IDS
+    from .elegance_devices import parse_load_identifier
+    from .elegance_reimport import remove_load
     from .jetstream_devices import (
         DeviceEditError,
         parse_unit_identifier,
         remove_unit,
     )
+
+    load = next(
+        (
+            parsed
+            for identifier in device.identifiers
+            if (parsed := parse_load_identifier(entry.entry_id, identifier))
+            is not None
+        ),
+        None,
+    )
+    if load is not None:
+        if load in entry.data.get(CONF_LOAD_IDS, []):
+            _LOGGER.info("Removing Elegance load %03d at the user's request", load)
+            data, options = remove_load(entry.data, entry.options, load)
+            # The entry's update listener reloads it once.
+            hass.config_entries.async_update_entry(entry, data=data, options=options)
+        return True
 
     idx = next(
         (
