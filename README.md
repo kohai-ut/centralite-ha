@@ -113,7 +113,7 @@ Until v2 ships to the HACS default repository:
 
 ### Staying up to date
 
-HACS manages updates: when a new version is published, it shows an **Update** badge on the Centralite entry — open it, click **Update**, and **restart Home Assistant**. Your configuration and entities are preserved across updates.
+The Marketplace (called HACS before Home Assistant 2026.11) manages updates: when a new version is published, it shows an **Update** badge on the Centralite entry — open it, click **Update**, and **restart Home Assistant**. Your configuration and entities are preserved across updates.
 
 ## Configuration
 

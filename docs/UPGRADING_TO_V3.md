@@ -6,10 +6,10 @@ Nothing moves when you update. An existing JetStream bridge keeps its current la
 
 ## Updating from v2
 
-Version 3 needs **Home Assistant 2026.12 or later**. On an older Home Assistant, HACS does not offer it; stay on v2.0.x, which keeps working but gets no new features.
+Version 3 needs **Home Assistant 2026.12 or later**. On an older Home Assistant, the Marketplace (called HACS before Home Assistant 2026.11) does not offer it; stay on v2.0.x, which keeps working but gets no new features.
 
 1. Update Home Assistant to 2026.12 or later.
-2. In HACS, update Centralite Lighting, then restart Home Assistant.
+2. In the Marketplace, update Centralite Lighting, then restart Home Assistant.
 
 After the restart, a JetStream bridge looks and works exactly as it did under v2: the same single device, the same lights, scenes and button switches, the same entity IDs. Two things are new:
 
