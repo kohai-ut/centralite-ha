@@ -44,11 +44,14 @@ In short: **LiteJet → built-in; Elegance / JetStream → here.** If you're not
 - **Config import** — bulk-import friendly names, scenes, and the device list from your Centralite `.elg` (Elegance) or `.jts` (JetStream) export
 - **JetStream device discovery** — no config file? Optionally scan the bridge at setup (`^N`) to pull in device names directly. One-time, never on boot
 - **Load-type aware** — loads marked non-dimmable in your config are exposed as on/off lights, not fake dimmers with a slider that does nothing
-- **Skips unused load slots (Elegance)** — a `.elg` lists all 192 load slots, most of them empty defaults. Only loads that are named or used in a scene/keypad become entities; referenced-but-unnamed loads are created disabled (enable them anytime in HA), and unused slots are skipped entirely. (A `.jts` lists only real devices, so nothing to skip there.)
+- **Skips unused load slots (Elegance)** — a `.elg` lists all 192 load slots, most of them empty defaults. Only loads that are named or used in a scene/keypad become entities; a load that is used but has no name is created as "Load 007" (its number), enabled if its Load Report is on and disabled otherwise (enable it anytime in HA), and unused slots are skipped entirely. (A `.jts` lists only real devices, so nothing to skip there.)
 - **Keypad buttons as events and buttons (JetStream)** — each configured button gets an event entity that records presses at the wall (single press, long press start and end) and a button entity that taps it from Home Assistant. An optional hold button is available for buttons programmed with a press-and-hold action
-- **Device triggers for keypad buttons** — physical button presses (JetStream tapped/held/released; Elegance pressed/released) are offered as device triggers on the Elegance panel and on the JetStream bridge device, and the raw `centralite_event` bus event is available for any button. On a JetStream keypad's own device, use Home Assistant's Button pressed / held / hold ended triggers (2026.12)
+- **Device triggers for keypad buttons** — physical button presses (JetStream tapped/held/released; Elegance pressed/released) are offered as device triggers on the JetStream bridge device and on an Elegance panel that is still on its original single-device layout, and the raw `centralite_event` bus event is available for any button. On a JetStream keypad's own device, and for Elegance inputs on the one-device-per-load layout, use Home Assistant's Button pressed / held / hold ended triggers (2026.12) on the event entities
 - **Sync Clock button (Elegance)** — a button entity that sets the bridge's real-time clock to HA's current time, so the panel's time-of-day schedules stay aligned. Automate the press (e.g. nightly) to correct clock drift. (JetStream has no clock command, so the button only appears on Elegance.) There's also an options toggle, **Sync bridge clock on connect**, that does this automatically after each connection (startup + reconnect) — race-free, no automation needed.
-- **One device per JetStream unit** — each dimmer, switch and keypad is its own device linked to the bridge, so it can have its own name and area. Elegance uses a single device for the panel
+- **One device per JetStream unit** — each dimmer, switch and keypad is its own device linked to the bridge, so it can have its own name and area
+- **One device per Elegance load** — each load is its own device linked to the panel, and each named input (keypad button) gets an event entity for wall presses and a Tap button. A panel set up before v3.1 keeps its single device until you move it: see [Elegance: one device per load](docs/ELEGANCE_PER_LOAD.md)
+- **Reconfigure from the `.elg` (Elegance)** — re-read the file after the panel is reprogrammed; shows every difference before anything changes
+- **Stuck input warning (Elegance)** — a Repairs notice and a problem sensor when a keypad button stays pressed for a minute
 - **Add, change and remove JetStream devices after setup** — from Configure, one at a time or several from a list, without removing the integration
 - **Installs from the Marketplace** (called HACS before Home Assistant 2026.11), added by its repository link
 - **One-time migration from v1** — preserves areas, aliases, icons, and dashboard placements
@@ -98,8 +101,10 @@ The **Send T-Party** checkbox only appears after **Update Third Party** is check
 ### 3b. Elegance: prepare the system in the Elegance Programming Software
 
 - **Send CR after responses** (Customer Options bit #6) must be enabled. The integration relies on CR-framed responses and cannot change this setting over RS-232.
-- **Load updates:** set each load to "third party output", or turn DIP switch 5 ON (which reports all loads, one per second). Without either, Home Assistant only learns of changes from the safety-net poll.
-- **Switch state:** a keypad button only reports press and release if its "send action" flag is set. Pressing it from Home Assistant works either way.
+- **Load updates:** tick **Load Report** for each load (Loads screen), or turn DIP switch 5 ON (which reports all loads, one per second). Without either, Home Assistant only learns of changes from the safety-net poll.
+- **Wall presses:** an input (keypad button) only reports press and release if its **Third Party Spontaneous Output** is set to **Send Data** (Inputs screen). Pressing it from Home Assistant works either way.
+
+The import reads both options from the `.elg` and lists anything that will not report.
 
 ## Installation
 
@@ -188,17 +193,19 @@ Once configured, **⋮ → Configure** on the integration:
 ## Known limitations
 
 - **Elegance scene state is "commanded only".** The Elegance bridge has no scene-state push event. When you activate a scene from HA, the scene-switch reflects the commanded state. Scenes activated externally (physical button, timed event) won't update the HA state. JetStream does not have this limitation (it pushes `SCN` events).
-- **Per-load push events require Customer Options bit set.** In the Elegance Programming Software, each load must be configured for "third party output" individually, OR DIP Switch 5 must be ON (which pushes all loads, one per second). If neither is set, the integration relies on the safety-net poll for updates.
+- **Per-load push events require Load Report.** In the Elegance Programming Software, each load must have Load Report ticked, OR DIP Switch 5 must be ON (which pushes all loads, one per second). If neither is set, the integration relies on the safety-net poll for updates.
 - **`.elg` format is REV 1.1.** The parser fails gracefully with a clear error if the format isn't recognized; fall back to manual ID entry.
 - **Taps sent from Home Assistant do not fire JetStream button events or triggers.** Measured on hardware: the bridge reports a tap made at the wall, but a tap sent with `^T` is answered only with the new light level. So a button's event entity and device triggers react to physical presses only. (Earlier versions of this README said the opposite.)
 - **JetStream "press" and "release" mean a hold.** The bridge sends a tap report for a short press, and press/release reports only when a button is held (roughly half a second to a second) and then let go. A double tap is reported as two taps.
-- **Elegance switch state requires the per-switch "send action" flag.** Named keypad buttons in the `.elg` are imported as switch entities. The keypad `letter+number` → global switch-index mapping (`idx = (letter-'A')*24 + number`) is **confirmed** against a real install. The remaining caveat is *state*: a switch only reports on/off if the bridge is actually programmed to emit press/release events for it (the per-switch "send action" flag, set in the Programming Software). Press-via-HA (`^I`) works regardless.
+- **An Elegance input only reports if its Third Party Spontaneous Output is on.** Named inputs in the `.elg` are imported: as an event entity and a Tap button on the one-device-per-load layout, or as a switch on the original layout. The `letter+number` → switch number mapping (`(letter-'A')*24 + number`, so B22 is 46) is confirmed against a real install. An input with the option off never reports a wall press; pressing it from Home Assistant works regardless. Elegance has no keypad devices: each button is a separate input, so inputs sit on the panel device.
+- **Elegance matches by number.** There is no hardware identifier for a load or input, so one renumbered in the programming software appears in Reconfigure as one missing and one new.
 - **Single-system Elegance only (multi-system / Elegance XL not yet supported).** A single Elegance or Elegance XL master panel — up to 192 loads, 384 switches, 256 scenes — is fully supported. Multi-system installs (2–4 panels chained, addressing up to 768 loads) are **not** yet: the load cap is fixed at 192 and the `^G`/`^H` bulk-state decoders assume a single board. The protocol path is understood — multi-system uses the per-system `^gs`/`^hs` status queries plus the global 001–768 command index — so adding it is a contained, opt-in change, **but it can't be verified without a 2–4 panel system to test against.** If you have one and want to help, please open an issue.
 
 ## Troubleshooting
 
 - **"Failed to connect to Centralite bridge"** — check the serial port path (see [Find the serial port path](#2-find-the-serial-port-path)) and that nothing else is using the port. Confirm the bridge LED activity. Confirm "send CR after responses" (Elegance Customer Options bit #6) is enabled.
-- **Lights show wrong initial state (Elegance)** — the bridge may not have the "spontaneous output" flag set per load. Enable it in the Elegance Programming Software, OR rely on the safety-net poll.
+- **Lights show wrong initial state (Elegance)** — the load may not have Load Report ticked. Tick it in the Elegance Programming Software, OR rely on the safety-net poll. **Configure → Inputs and scenes** lists the loads and inputs that do not report.
+- **An Elegance input's event entity never fires** — its Third Party Spontaneous Output is set to Don't Send Data, or the `.elg` has not been re-read since it was changed. See [Elegance: one device per load](docs/ELEGANCE_PER_LOAD.md).
 - **Lights show wrong initial state (JetStream)** — levels are read in the background after Home Assistant starts or the bridge reconnects, one light at a time, so a large system can take a minute or two to settle. The log has one summary line (`Load level refresh: N of M configured loads answered`). A device that doesn't answer (for example a keypad that controls no load) is skipped; with debug logging on, the unanswered device numbers are listed.
 - **JetStream dimmers respond a few times and then stop, or state never updates** — the device's third-party reporting has not reached the hardware, even if the box looks checked in Designer. For each affected light in JetStream Designer: uncheck **Send T-Party**, click **Send Device** and wait; then check it again, click **Send Device** and wait. Confirm **Update Third Party** is still checked on the RS-232 bridge. This resolved unreliable dimmers on a 31-device system (reported by a user; it is not in CentraLite's manuals).
 - **A JetStream device is missing after import** — see [Which JetStream devices are imported](#which-jetstream-devices-are-imported). The usual causes are **Send T-Party** unchecked, a `.jts` exported before the change was made, or two devices sharing one Device ID (check **Settings → Repairs**).
@@ -226,6 +233,8 @@ What you'll see at debug level:
 ## Upgrading to v3
 
 Version 3 gives each JetStream unit its own device and replaces the keypad button switches. It needs Home Assistant 2026.12 or later. An existing bridge is not changed until you choose to move it. See [docs/UPGRADING_TO_V3.md](docs/UPGRADING_TO_V3.md).
+
+Version 3.1 does the same for Elegance: each load gets its own device and the input switches are replaced. An existing panel is not changed until you choose to move it. See [docs/ELEGANCE_PER_LOAD.md](docs/ELEGANCE_PER_LOAD.md).
 
 ## Migration from v1
 
