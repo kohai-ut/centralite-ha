@@ -49,6 +49,7 @@ from .const import (
 from .elegance_devices import (
     NONE_MARK,
     input_label,
+    input_rows,
     is_per_load,
     reporting_gaps,
     reporting_placeholders,
@@ -894,6 +895,10 @@ class CentraliteOptionsFlow(OptionsFlow):
             return self.async_show_menu(
                 step_id="init", menu_options=["settings", "organize_loads"]
             )
+        if user_input is None and is_per_load(data):
+            return self.async_show_menu(
+                step_id="init", menu_options=["settings", "inputs"]
+            )
         return await self._settings_form("init", user_input)
 
     # --- Adding, changing and removing JetStream devices -------------------
@@ -1227,6 +1232,41 @@ class CentraliteOptionsFlow(OptionsFlow):
             step_id="buttons",
             data_schema=vol.Schema({}),
             description_placeholders={"buttons": "\n\n".join(blocks)},
+        )
+
+    async def async_step_inputs(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Read-only: each Elegance input's position and target, and scenes."""
+        if user_input is not None:
+            return await self.async_step_init()
+        entry = self.config_entry
+        rows = input_rows(entry.data, entry.options)
+
+        def line(row: Any) -> str:
+            head = f"{row.label} {row.name}".strip()
+            if row.kind is None:
+                return head
+            return f"{head} \u2192 {row.number:03d} {row.target_name}".strip()
+
+        silent = reporting_placeholders(reporting_gaps(entry.data), entry.options)
+        scene_names = entry.options.get(OPT_SCENE_NAMES, {})
+        return self.async_show_form(
+            step_id="inputs",
+            data_schema=vol.Schema({}),
+            description_placeholders={
+                "to_loads": _markdown_list([line(r) for r in rows if r.kind == "L"]),
+                "to_scenes": _markdown_list([line(r) for r in rows if r.kind == "S"]),
+                "unknown": _markdown_list([line(r) for r in rows if r.kind is None]),
+                "silent_inputs": silent["inputs"],
+                "silent_loads": silent["loads"],
+                "scenes": _markdown_list(
+                    [
+                        f"{idx:03d} {scene_names.get(str(idx), '')}".strip()
+                        for idx in sorted(entry.data.get(CONF_SCENE_IDS, []))
+                    ]
+                ),
+            },
         )
 
     async def async_step_remove_button(

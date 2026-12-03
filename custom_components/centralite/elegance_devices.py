@@ -19,6 +19,7 @@ from .const import (
     CONF_SYSTEM_TYPE,
     DOMAIN,
     OPT_LOAD_NAMES,
+    OPT_SCENE_NAMES,
     OPT_SWITCH_NAMES,
     SYSTEM_ELEGANCE,
 )
@@ -125,3 +126,60 @@ def reporting_placeholders(
         "inputs": "\n".join(inputs) or NONE_MARK,
         "loads": "\n".join(loads) or NONE_MARK,
     }
+
+
+@dataclass
+class InputRow:
+    """One imported input, as the lookup page and diagnostics show it."""
+
+    idx: int
+    label: str  # "B22 (46)"
+    name: str
+    # What it controls: "L" (load) or "S" (scene) and the number; None when
+    # the entry never stored it. The name is the one Home Assistant holds now.
+    kind: str | None
+    number: int | None
+    target_name: str
+    # Third Party Spontaneous Output; None when not known.
+    reports: bool | None
+
+
+def input_rows(data: Mapping[str, Any], options: Mapping[str, Any]) -> list[InputRow]:
+    """Every imported input with its target resolved to a current name.
+
+    Stored targets hold numbers only, so a load or scene renamed since the
+    file was read shows its present name.
+    """
+    names = options.get(OPT_SWITCH_NAMES, {})
+    targets = data.get(CONF_INPUT_TARGETS, {})
+    sending = (
+        set(data[CONF_INPUT_SEND_ACTION]) if CONF_INPUT_SEND_ACTION in data else None
+    )
+    target_names = {
+        "L": options.get(OPT_LOAD_NAMES, {}),
+        "S": options.get(OPT_SCENE_NAMES, {}),
+    }
+    rows: list[InputRow] = []
+    for idx in sorted(i for i in data.get(CONF_SWITCH_IDS, []) if isinstance(i, int)):
+        target = targets.get(str(idx))
+        kind: str | None = None
+        number: int | None = None
+        if (
+            isinstance(target, (list, tuple))
+            and len(target) == 2
+            and target[0] in target_names
+            and isinstance(target[1], int)
+        ):
+            kind, number = target[0], target[1]
+        rows.append(
+            InputRow(
+                idx=idx,
+                label=input_label(idx),
+                name=names.get(str(idx), ""),
+                kind=kind,
+                number=number,
+                target_name=target_names[kind].get(str(number), "") if kind else "",
+                reports=None if sending is None else idx in sending,
+            )
+        )
+    return rows
