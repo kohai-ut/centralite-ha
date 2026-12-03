@@ -448,6 +448,10 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
         if entry.data.get(CONF_SYSTEM_TYPE) != SYSTEM_JETSTREAM:
             return self.async_abort(reason="reconfigure_jetstream_only")
+        if not is_per_device(entry.data):
+            # Re-keying moved units and per-button data are built on the
+            # per-device layout only; the old layout gets no new features.
+            return self.async_abort(reason="reconfigure_needs_new_layout")
         errors: dict[str, str] = {}
         if user_input is not None:
             try:

@@ -4,6 +4,20 @@ Version 3 changes how a **JetStream** system appears in Home Assistant. **Elegan
 
 Nothing moves when you update. An existing JetStream bridge keeps its current layout until you choose to move it.
 
+## Updating from v2
+
+Version 3 needs **Home Assistant 2026.12 or later**. On an older Home Assistant, HACS does not offer it; stay on v2.0.x, which keeps working but gets no new features.
+
+1. Update Home Assistant to 2026.12 or later.
+2. In HACS, update Centralite Lighting, then restart Home Assistant.
+
+After the restart, a JetStream bridge looks and works exactly as it did under v2: the same single device, the same lights, scenes and button switches, the same entity IDs. Two things are new:
+
+- a notice under **Settings → Repairs** that describes the new layout;
+- **Move to one device per JetStream unit** under **Configure** on the bridge.
+
+Everything else in this guide (the button entities, adding and removing devices, Reconfigure, the keypad button list, the Device ID entry) applies once a bridge has moved. A JetStream bridge set up new under v3 starts on the new layout and has nothing to move.
+
 ## What is different
 
 | | Before (v2) | After moving (v3) |
@@ -44,7 +58,7 @@ A notice under **Settings → Repairs** reminds you while a bridge is still on t
 
 ## Using the new button entities
 
-- **Button N** (event) records each press at the wall: a single press for a tap, and a long press start and end for a hold. A double tap is two single presses. Use it as an automation trigger: in the automation editor, pick the keypad and choose **Button pressed**, **Button held** or **Button hold ended** (Home Assistant 2026.12 or later). The older triggers under **Device** are offered on the bridge device only, where existing automations use them. A keypad's own **Device** list still shows entries such as "Tap button 1 has been pressed"; Home Assistant adds those for every button entity, and they fire when that button is pressed from Home Assistant, not at the wall.
+- **Button N** (event) records each press at the wall: a single press for a tap, and a long press start and end for a hold. A double tap is two single presses. Use it as an automation trigger: in the automation editor, pick the keypad and choose **Button pressed**, **Button held** or **Button hold ended**. The older triggers under **Device** are offered on the bridge device only, where existing automations use them. A keypad's own **Device** list still shows entries such as "Tap button 1 has been pressed"; Home Assistant adds those for every button entity, and they fire when that button is pressed from Home Assistant, not at the wall.
 - **Tap button N** presses the button from Home Assistant. JetStream then does whatever that button is programmed to do. A tap sent this way does not fire the event entity.
 - **Hold button N** is off by default. It holds the button for two seconds and releases it, for buttons programmed with a press-and-hold action. Enable it on the device page if you need it.
 
@@ -67,7 +81,7 @@ A device must already be programmed in JetStream Designer, with **Send T-Party**
 If devices were added, removed or given different Device IDs in JetStream Designer, bring Home Assistant back in line from the project file:
 
 1. In JetStream Designer, save the project (**File → Save As**).
-2. In Home Assistant, open the menu of the JetStream bridge entry and choose **Reconfigure**.
+2. In Home Assistant, open the menu of the JetStream bridge entry and choose **Reconfigure**. (A bridge still on the old layout is asked to move first.)
 3. Open the `.jts` file in a text editor and paste all of it.
 4. Read the comparison. It lists devices whose ID changed, new devices, devices that are not in the file, name and type changes, and the same for scenes.
 5. Choose any new devices or scenes you do not want, and any missing ones you want removed.
@@ -95,8 +109,6 @@ For the whole list at once, use **Download diagnostics** in the menu of the brid
 
 JetStream is asked for each light's level one at a time after a restart or reload. A unit with a weak radio link may not answer. Its light then keeps the state Home Assistant last knew, until the unit next reports.
 
-## Requirements
+## If you tested a 3.0 pre-release
 
-The version 3 pre-releases need Home Assistant 2026.10 or later. The final 3.0 release will need 2026.12 or later. On an older Home Assistant, stay on v2.0.x.
-
-On a Home Assistant older than 2026.12, a tap on a **Button N** event entity is shown as the text `single_press`. It works the same.
+Update to 3.0.0 as usual. A bridge you already moved stays moved, and nothing has to be redone.

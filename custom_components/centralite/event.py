@@ -20,7 +20,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
-from homeassistant.components.event import EventDeviceClass, EventEntity
+from homeassistant.components.event import (
+    ButtonEventType,
+    EventDeviceClass,
+    EventEntity,
+)
 from homeassistant.core import callback
 
 from .const import CONF_BUTTON_IDS, DOMAIN
@@ -35,12 +39,11 @@ if TYPE_CHECKING:
     from .coordinator import CentraliteCoordinator
     from .protocol import SwitchEvent
 
-# Home Assistant's standard button event types, as literals: `single_press`
-# first ships in Home Assistant 2026.12, and a test checks these against
-# ButtonEventType wherever the running version defines them.
-EVENT_SINGLE_PRESS: Final = "single_press"
-EVENT_LONG_PRESS_START: Final = "long_press_start"
-EVENT_LONG_PRESS_END: Final = "long_press_end"
+# Home Assistant's standard button event types (all three exist from 2026.12,
+# the minimum version). A test pins the text, since automations filter on it.
+EVENT_SINGLE_PRESS: Final = ButtonEventType.SINGLE_PRESS
+EVENT_LONG_PRESS_START: Final = ButtonEventType.LONG_PRESS_START
+EVENT_LONG_PRESS_END: Final = ButtonEventType.LONG_PRESS_END
 
 _ACTION_TO_EVENT: Final = {
     "tap": EVENT_SINGLE_PRESS,

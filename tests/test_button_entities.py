@@ -152,15 +152,16 @@ async def test_double_tap_is_two_single_presses(hass):
 
 
 def test_event_names_match_home_assistant_standard_types():
-    """Our literal names must be Home Assistant's standard button event types.
+    """The event types are Home Assistant's own, and their text is pinned.
 
-    `single_press` first ships in Home Assistant 2026.12; on older test
-    harnesses only the long-press pair can be checked.
+    Automations filter on the text, so a change here would break them.
     """
-    assert ButtonEventType.LONG_PRESS_START == EVENT_LONG_PRESS_START
-    assert ButtonEventType.LONG_PRESS_END == EVENT_LONG_PRESS_END
-    if hasattr(ButtonEventType, "SINGLE_PRESS"):
-        assert ButtonEventType.SINGLE_PRESS == EVENT_SINGLE_PRESS
+    assert EVENT_SINGLE_PRESS is ButtonEventType.SINGLE_PRESS
+    assert EVENT_LONG_PRESS_START is ButtonEventType.LONG_PRESS_START
+    assert EVENT_LONG_PRESS_END is ButtonEventType.LONG_PRESS_END
+    assert [str(t) for t in (
+        EVENT_SINGLE_PRESS, EVENT_LONG_PRESS_START, EVENT_LONG_PRESS_END
+    )] == ["single_press", "long_press_start", "long_press_end"]
 
 
 # --- Tap button ------------------------------------------------------------

@@ -221,7 +221,7 @@ What you'll see at debug level:
 
 ## Upgrading to v3
 
-Version 3 gives each JetStream unit its own device and replaces the keypad button switches. An existing bridge is not changed until you choose to move it. See [docs/UPGRADING_TO_V3.md](docs/UPGRADING_TO_V3.md).
+Version 3 gives each JetStream unit its own device and replaces the keypad button switches. It needs Home Assistant 2026.12 or later. An existing bridge is not changed until you choose to move it. See [docs/UPGRADING_TO_V3.md](docs/UPGRADING_TO_V3.md).
 
 ## Migration from v1
 

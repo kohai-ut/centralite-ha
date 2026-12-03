@@ -52,7 +52,8 @@
     "abort": {
       "already_configured": "This bridge is already configured.",
       "reconfigure_successful": "The project file was applied.",
-      "reconfigure_jetstream_only": "Re-reading a project file is available for JetStream bridges only."
+      "reconfigure_jetstream_only": "Re-reading a project file is available for JetStream bridges only.",
+      "reconfigure_needs_new_layout": "Re-reading the project file needs the layout with one device per JetStream unit. Move this bridge first: Configure > Move to one device per JetStream unit."
     },
     "error": {
       "import_failed": "Could not parse the provided text as an Elegance .elg or JetStream .jts file. Check the file contents, or enter IDs manually in the comma-separated fields instead.",
