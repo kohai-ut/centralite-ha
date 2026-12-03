@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from .const import (
     CONF_INPUT_SEND_ACTION,
@@ -16,9 +16,13 @@ from .const import (
     CONF_LOAD_IDS,
     CONF_LOAD_REPORT_OFF,
     CONF_SWITCH_IDS,
+    CONF_SYSTEM_TYPE,
+    DOMAIN,
     OPT_LOAD_NAMES,
     OPT_SWITCH_NAMES,
+    SYSTEM_ELEGANCE,
 )
+from .jetstream_devices import CONF_TOPOLOGY, TOPOLOGY_PER_DEVICE
 
 if TYPE_CHECKING:
     from .parsers.elg import ElgConfig
@@ -27,6 +31,36 @@ INPUTS_PER_STAR = 24
 # Shown where a list has nothing in it. Flow text is Markdown: a lone hyphen
 # would turn the line above it into a heading.
 NONE_MARK = "—"
+
+_LOAD_MARKER: Final = "_elegance_load_"
+
+
+def is_per_load(data: Mapping[str, Any]) -> bool:
+    """True when this Elegance entry puts each load on its own device.
+
+    The same stored flag as the JetStream per-device layout; which system
+    the entry is decides what it means. Absent means the original single
+    panel device, so an existing install is never reorganised unasked.
+    """
+    return (
+        data.get(CONF_SYSTEM_TYPE) == SYSTEM_ELEGANCE
+        and data.get(CONF_TOPOLOGY) == TOPOLOGY_PER_DEVICE
+    )
+
+
+def load_identifier(entry_id: str, idx: int) -> tuple[str, str]:
+    """Device-registry identifier for one load, scoped to its panel entry."""
+    return (DOMAIN, f"{entry_id}{_LOAD_MARKER}{idx:03d}")
+
+
+def parse_load_identifier(entry_id: str, identifier: tuple[str, str]) -> int | None:
+    """Load number for one of this entry's load identifiers, else None."""
+    domain, value = identifier
+    prefix = f"{entry_id}{_LOAD_MARKER}"
+    if domain != DOMAIN or not value.startswith(prefix):
+        return None
+    tail = value[len(prefix) :]
+    return int(tail) if tail.isascii() and tail.isdigit() else None
 
 
 def input_label(idx: int) -> str:

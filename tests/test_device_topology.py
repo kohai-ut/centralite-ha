@@ -237,7 +237,11 @@ async def test_reload_does_not_overwrite_a_renamed_unit_device(hass):
     assert len(dr.async_entries_for_config_entry(dev_reg, entry.entry_id)) == 4
 
 
-async def test_elegance_ignores_the_flag(hass):
+async def test_elegance_reads_the_flag_its_own_way(hass):
+    """An Elegance entry with the flag gets load devices, never JetStream units.
+
+    Its own behaviour is covered in test_elegance_topology.py.
+    """
     entry = MockConfigEntry(
         domain=DOMAIN,
         data={
@@ -258,9 +262,10 @@ async def test_elegance_ignores_the_flag(hass):
         await hass.async_block_till_done()
 
     bridge = _bridge(hass, entry)
-    assert _row(hass, entry, "light", "load_001").device_id == bridge.id
+    assert _unit(hass, entry, 1) is None
+    assert _row(hass, entry, "light", "load_001").device_id != bridge.id
     assert _row(hass, entry, "switch", "switch_005").device_id == bridge.id
-    assert len(dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)) == 1
+    assert len(dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)) == 2
 
 
 async def test_button_event_names_the_bridge_without_deprecated_lookup(hass, caplog):

@@ -242,6 +242,9 @@
   "device": {
     "unit": {
       "name": "Device {id}"
+    },
+    "load": {
+      "name": "Load {id}"
     }
   },
   "entity": {
@@ -280,6 +283,9 @@
     "sensor": {
       "device_id": {
         "name": "Device ID"
+      },
+      "load_number": {
+        "name": "Load number"
       }
     }
   },
