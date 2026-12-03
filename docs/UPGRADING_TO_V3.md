@@ -44,7 +44,7 @@ A notice under **Settings → Repairs** reminds you while a bridge is still on t
 
 ## Using the new button entities
 
-- **Button N** (event) records each press at the wall: a single press for a tap, and a long press start and end for a hold. A double tap is two single presses. Use it as an automation trigger: in the automation editor, pick the keypad and choose **Button pressed**, **Button held** or **Button hold ended** (Home Assistant 2026.12 or later). The older triggers under **Device** are offered on the bridge device only, where existing automations use them.
+- **Button N** (event) records each press at the wall: a single press for a tap, and a long press start and end for a hold. A double tap is two single presses. Use it as an automation trigger: in the automation editor, pick the keypad and choose **Button pressed**, **Button held** or **Button hold ended** (Home Assistant 2026.12 or later). The older triggers under **Device** are offered on the bridge device only, where existing automations use them. A keypad's own **Device** list still shows entries such as "Tap button 1 has been pressed"; Home Assistant adds those for every button entity, and they fire when that button is pressed from Home Assistant, not at the wall.
 - **Tap button N** presses the button from Home Assistant. JetStream then does whatever that button is programmed to do. A tap sent this way does not fire the event entity.
 - **Hold button N** is off by default. It holds the button for two seconds and releases it, for buttons programmed with a press-and-hold action. Enable it on the device page if you need it.
 
