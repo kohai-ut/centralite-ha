@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+Elegance changes how it appears in Home Assistant, the way JetStream did in 3.0. JetStream is unchanged. See [docs/ELEGANCE_PER_LOAD.md](docs/ELEGANCE_PER_LOAD.md).
+
+Nothing moves on update. An existing Elegance panel keeps its single device until its owner chooses **Configure → Move to one device per load**. That move removes the Elegance input switches, so anything using them must be updated; light and scene entity IDs do not change.
+
+### Added
+
+- **One Home Assistant device per Elegance load.** Each load is its own device linked to the panel, named from the `.elg`, with the light as its main entity. New panels start this way; an existing one moves when its owner chooses, after a preview that lists the input switches to be removed and the Home Assistant automations and scripts that use them. A Repairs notice describes the new layout; the old one has no removal date.
+- **Event and button entities for Elegance inputs.** On the new layout each named input has an event entity (`press_start` when the button goes down, `press_end` when it comes up, for presses at the wall only) and a "Tap …" button to press it from Home Assistant. They replace the input switches. The panel also reports presses sent to it from Home Assistant; those are recognised and kept from the event entity.
+- **Reconfigure from the Elegance `.elg`.** Re-reads the file after the panel is reprogrammed, shows what is new, missing, renamed or changed, and applies only what is confirmed. New items can be declined and missing ones are kept unless ticked. Matched by number.
+- **Reporting options are read from the `.elg`.** The import now keeps each input's Third Party Spontaneous Output setting and each load's Load Report setting, and lists anything that will not report, at import, at Reconfigure and under Configure → Inputs and scenes.
+- **What each Elegance input controls.** Kept from the `.elg` and shown under Configure → Inputs and scenes, with each input's position as the programming software shows it (for example B22 (46)) and each scene's number.
+- **Stuck input warning.** An input pressed for a minute with no release raises a Repairs notice naming it and turns on a "Stuck input" problem sensor on the panel. Both clear when it is released.
+- **Load number shown on each Elegance load's device page**, as a diagnostic entity; diagnostics downloads list every load and input.
+- **Delete on an Elegance load's device page** removes that load.
+
+### Changed
+
+- An Elegance load that is used by a scene or input but has no name is now imported enabled when its Load Report is on. Before, every such load was imported disabled. On the new layout it is a device called "Load 007" (its number).
+- On the Elegance one-device-per-load layout the panel no longer offers the older "pressed" / "released" device triggers for new automations. Automations that already use them keep working.
+- Reconfigure on an Elegance panel still on the single-device layout now says to move first, instead of saying it is for JetStream only.
+
 ## [3.0.0] - 2026-12-02
 
 Version 3. JetStream changes how it appears in Home Assistant; Elegance is unchanged. See [docs/UPGRADING_TO_V3.md](docs/UPGRADING_TO_V3.md).
