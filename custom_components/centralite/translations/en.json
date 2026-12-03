@@ -32,6 +32,31 @@
           "jts_text": "Contents of the .jts file"
         }
       },
+      "reconfigure_elg": {
+        "title": "Re-read the Elegance configuration file",
+        "description": "Use this after the panel has been reprogrammed: a load, input or scene was added or named, or a reporting option was changed. Save the configuration in the Elegance programming software, open the .elg file in a text editor and paste all of it here.\n\nThe next screen shows every difference from what Home Assistant has now. Nothing changes until you confirm there.",
+        "data": {
+          "elg_text": "Contents of the .elg file"
+        }
+      },
+      "reimport_elg_confirm": {
+        "title": "Changes found in the configuration file",
+        "description": "**New loads**. They are added unless you choose them below.\n{new_loads}\n\n**New inputs**. They are added unless you choose them below.\n{new_inputs}\n\n**New scenes**. They are added unless you choose them below.\n{new_scenes}\n\n**Loads that are no longer named or used in the file**. They are kept unless you choose them below.\n{missing_loads}\n\n**Inputs that are no longer named in the file**. They are kept unless you choose them below.\n{missing_inputs}\n\n**Scenes that are not in the file**. They are kept unless you choose them below.\n{missing_scenes}\n\n**Named differently in the file** (Home Assistant \u2192 file)\n{renamed}\n\n**Loads whose dimmer setting changed**, which will be updated\n{dimmer_changed}\n\nUnchanged: {unchanged}\n\n**Inputs with Third Party Spontaneous Output set to Don't Send Data.** Home Assistant will not see these pressed at the wall.\n{silent_inputs}\n\n**Loads with Load Report off.** Home Assistant only learns their level at the periodic check.\n{silent_loads}\n\nEverything is matched by its number. A load, input or scene that was given a different number in the programming software shows as one that is missing and one that is new.\n\nRemoving something deletes its entities and their history. Automations, Node-RED flows and dashboards that use them will stop working.",
+        "data": {
+          "skip_loads": "Don't add these loads",
+          "skip_inputs": "Don't add these inputs",
+          "skip_scenes": "Don't add these scenes",
+          "remove_loads": "Remove these loads",
+          "remove_inputs": "Remove these inputs",
+          "remove_scenes": "Remove these scenes",
+          "take_names": "Use the names from the file",
+          "confirm": "Apply these changes"
+        },
+        "data_description": {
+          "take_names": "Changes the names Home Assistant was given at import. A name you set yourself in Home Assistant is not affected.",
+          "skip_loads": "A declined item is offered again the next time you reconfigure."
+        }
+      },
       "reimport_confirm": {
         "title": "Changes found in the project file",
         "description": "**Devices whose Device ID changed** (old → new). Their entities, names, areas and history are kept.\n{moved}\n\n**New devices**. They are added unless you choose them below.\n{new}\n\n**Devices that are not in the file**. They are kept unless you choose them below.\n{missing}\n\n**Devices named differently in the file** (Home Assistant → file)\n{renamed}\n\n**Devices whose type or buttons changed**, which will be updated\n{type_changed}\n\n**New scenes**. They are added unless you choose them below.\n{new_scenes}\n\n**Scenes that are not in the file**. They are kept unless you choose them below.\n{missing_scenes}\n\nUnchanged devices: {unchanged}{blocked_note}\n\nA unit that was physically replaced shows as one device not in the file and one new device. To keep its entities, cancel, use Configure → Change a device's ID first, then come back.\n\nRemoving a device deletes its entities and their history. Automations, Node-RED flows and dashboards that use them will stop working.",
@@ -55,7 +80,8 @@
     "abort": {
       "already_configured": "This bridge is already configured.",
       "reconfigure_successful": "The project file was applied.",
-      "reconfigure_jetstream_only": "Re-reading a project file is available for JetStream bridges only.",
+      "reconfigure_jetstream_only": "Re-reading a project file is not available for this system.",
+      "reconfigure_elg_needs_new_layout": "Re-reading the configuration file needs the layout with one device per load. Move this panel first: Configure > Move to one device per load.",
       "reconfigure_needs_new_layout": "Re-reading the project file needs the layout with one device per JetStream unit. Move this bridge first: Configure > Move to one device per JetStream unit."
     },
     "error": {
@@ -63,6 +89,7 @@
       "ids_out_of_range": "One or more IDs are outside the valid range for the selected system. Check your load, scene, and switch IDs.",
       "scan_failed": "Couldn't reach the JetStream bridge to scan for devices. Check the serial port and that nothing else is using it, then try again.",
       "jts_unreadable": "That isn't a readable JetStream .jts file. Paste the whole file, from the first line to the last.",
+      "elg_unreadable": "That isn't a readable Elegance .elg file. Paste the whole file, from the first line to the last.",
       "confirm_required": "Tick the box to apply, or close this window to leave everything as it is.",
       "id_occupied": "A device is moving to an ID that another device still uses. Choose that other device for removal, or cancel.",
       "id_out_of_range": "The file contains a Device ID outside 1 to 199.",

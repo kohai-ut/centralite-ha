@@ -488,7 +488,8 @@ async def test_reconfigure_rejects_a_bad_file_and_is_jetstream_only(hass):
         await hass.async_block_till_done()
         result = await elegance.start_reconfigure_flow(hass)
         assert result["type"] is FlowResultType.ABORT
-        assert result["reason"] == "reconfigure_jetstream_only"
+        # Elegance has its own re-read; on the single-device layout it says so.
+        assert result["reason"] == "reconfigure_elg_needs_new_layout"
 
 
 async def test_reconfigure_is_refused_on_the_old_single_device_layout(hass):

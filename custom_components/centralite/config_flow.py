@@ -47,6 +47,8 @@ from .const import (
     SYSTEM_LABELS,
 )
 from .elegance_devices import (
+    NONE_MARK,
+    input_label,
     is_per_load,
     reporting_gaps,
     reporting_placeholders,
@@ -192,6 +194,7 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._data: dict[str, Any] = {}
         self._options: dict[str, Any] = {}
         self._reimport: tuple[JtsConfig, Comparison] | None = None
+        self._reimport_elg: tuple[Any, Any] | None = None
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -475,6 +478,11 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Paste the project file again; nothing changes until confirmed."""
         entry = self._get_reconfigure_entry()
+        if entry.data.get(CONF_SYSTEM_TYPE) == SYSTEM_ELEGANCE:
+            if not is_per_load(entry.data):
+                # Like JetStream: the old layout gets no new features.
+                return self.async_abort(reason="reconfigure_elg_needs_new_layout")
+            return await self.async_step_reconfigure_elg()
         if entry.data.get(CONF_SYSTEM_TYPE) != SYSTEM_JETSTREAM:
             return self.async_abort(reason="reconfigure_jetstream_only")
         if not is_per_device(entry.data):
@@ -653,6 +661,171 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "unchanged": str(diff.unchanged),
                 # Shown only when a device is marked; empty otherwise.
                 "blocked_note": f"\n\n{_BLOCKED_NOTE}" if diff.blocked else "",
+            },
+        )
+
+    # --- Reconfigure: re-read the Elegance .elg ------------------------------
+
+    async def async_step_reconfigure_elg(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Paste the .elg again; nothing changes until confirmed."""
+        from .elegance_reimport import compare as compare_elg
+
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            cfg = parse_elg(user_input.get("elg_text", "").strip())
+            if not cfg.loads and not cfg.scenes:
+                errors["base"] = "elg_unreadable"
+            else:
+                self._reimport_elg = (
+                    cfg,
+                    compare_elg(entry.data, entry.options, cfg),
+                )
+                return await self.async_step_reimport_elg_confirm()
+        return self.async_show_form(
+            step_id="reconfigure_elg",
+            data_schema=vol.Schema({vol.Required("elg_text"): _MULTILINE_SELECTOR}),
+            errors=errors,
+        )
+
+    async def async_step_reimport_elg_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show every difference; apply only what is confirmed."""
+        from .elegance_reimport import apply as apply_elg
+        from .unit_registry import (
+            async_enable_reporting_loads,
+            async_remove_input_rows,
+            async_remove_load_rows,
+            async_remove_scene_row,
+        )
+
+        entry = self._get_reconfigure_entry()
+        if self._reimport_elg is None:
+            return await self.async_step_reconfigure_elg()
+        cfg, diff = self._reimport_elg
+        options = entry.options
+        held = {
+            "load": options.get(OPT_LOAD_NAMES, {}),
+            "input": options.get(OPT_SWITCH_NAMES, {}),
+            "scene": options.get(OPT_SCENE_NAMES, {}),
+        }
+
+        def label(kind: str, idx: int, name: str | None = None) -> str:
+            shown = name if name is not None else held[kind].get(str(idx), "")
+            number = input_label(idx) if kind == "input" else f"{idx:03d}"
+            return f"{number} {shown or ''}".strip()
+
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if not user_input.get("confirm"):
+                errors["confirm"] = "confirm_required"
+            else:
+
+                def picked(key: str) -> set[int]:
+                    return {int(i) for i in user_input.get(key, [])}
+
+                data, new_options = apply_elg(
+                    entry.data,
+                    options,
+                    cfg,
+                    diff,
+                    skip_loads=picked("skip_loads"),
+                    skip_inputs=picked("skip_inputs"),
+                    skip_scenes=picked("skip_scenes"),
+                    remove_loads=picked("remove_loads"),
+                    remove_inputs=picked("remove_inputs"),
+                    remove_scenes=picked("remove_scenes"),
+                    take_names=bool(user_input.get("take_names")),
+                )
+                for idx in picked("remove_loads") & set(diff.missing_loads):
+                    async_remove_load_rows(self.hass, entry, idx)
+                for idx in picked("remove_inputs") & set(diff.missing_inputs):
+                    async_remove_input_rows(self.hass, entry, idx)
+                for idx in picked("remove_scenes") & set(diff.missing_scenes):
+                    async_remove_scene_row(self.hass, entry, idx)
+                # A load the import held back because it did not report, and
+                # which now does (or now has a name).
+                async_enable_reporting_loads(
+                    self.hass,
+                    entry,
+                    set(entry.data.get(CONF_DISABLED_LOADS, []))
+                    - set(data.get(CONF_DISABLED_LOADS, [])),
+                )
+                # One update; the entry's own listener reloads it once.
+                self.hass.config_entries.async_update_entry(
+                    entry, data=data, options=new_options
+                )
+                return self.async_abort(reason="reconfigure_successful")
+
+        file_names = {"load": cfg.loads, "input": cfg.switches, "scene": cfg.scenes}
+        schema: dict[Any, Any] = {}
+        for key, kind, items, from_file in (
+            ("skip_loads", "load", diff.new_loads, True),
+            ("skip_inputs", "input", diff.new_inputs, True),
+            ("skip_scenes", "scene", diff.new_scenes, True),
+            ("remove_loads", "load", diff.missing_loads, False),
+            ("remove_inputs", "input", diff.missing_inputs, False),
+            ("remove_scenes", "scene", diff.missing_scenes, False),
+        ):
+            if not items:
+                continue
+            schema[vol.Optional(key, default=[])] = SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        {
+                            "value": str(idx),
+                            "label": label(
+                                kind,
+                                idx,
+                                file_names[kind].get(idx, "") if from_file else None,
+                            ),
+                        }
+                        for idx in items
+                    ],
+                    multiple=True,
+                )
+            )
+        if diff.renamed:
+            schema[vol.Optional("take_names", default=False)] = BooleanSelector()
+        schema[vol.Required("confirm", default=False)] = BooleanSelector()
+
+        # What would not report with everything offered accepted and nothing
+        # removed: the fullest list the user could end up with.
+        full_data, full_options = apply_elg(entry.data, options, cfg, diff)
+        silent = reporting_placeholders(reporting_gaps(full_data), full_options)
+
+        def listed(kind: str, items: list[int], *, from_file: bool) -> str:
+            return _markdown_list(
+                [
+                    label(kind, i, file_names[kind].get(i, "") if from_file else None)
+                    for i in items
+                ]
+            )
+
+        return self.async_show_form(
+            step_id="reimport_elg_confirm",
+            data_schema=vol.Schema(schema),
+            errors=errors,
+            description_placeholders={
+                "new_loads": listed("load", diff.new_loads, from_file=True),
+                "new_inputs": listed("input", diff.new_inputs, from_file=True),
+                "new_scenes": listed("scene", diff.new_scenes, from_file=True),
+                "missing_loads": listed("load", diff.missing_loads, from_file=False),
+                "missing_inputs": listed("input", diff.missing_inputs, from_file=False),
+                "missing_scenes": listed("scene", diff.missing_scenes, from_file=False),
+                "renamed": _markdown_list(
+                    [
+                        f"{label(kind, idx, '')}: {old or NONE_MARK} \u2192 {new}"
+                        for kind, idx, old, new in diff.renamed
+                    ]
+                ),
+                "dimmer_changed": listed("load", diff.dimmer_changed, from_file=False),
+                "silent_inputs": silent["inputs"],
+                "silent_loads": silent["loads"],
+                "unchanged": str(diff.unchanged),
             },
         )
 
