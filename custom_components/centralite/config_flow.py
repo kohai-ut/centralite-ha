@@ -46,6 +46,11 @@ from .const import (
     SYSTEM_JETSTREAM,
     SYSTEM_LABELS,
 )
+from .elegance_devices import (
+    reporting_gaps,
+    reporting_placeholders,
+    stored_reporting,
+)
 from .jetstream_buttons import describe_button, stored_targets
 from .jetstream_devices import (
     CONF_BUTTON_TARGETS,
@@ -217,6 +222,7 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 nondimmable: set[int] = set()
                 disabled: set[int] = set()
                 jts_duplicates: dict[int, tuple[str, ...]] = {}
+                elg_cfg = None
 
                 import_text = user_input.get("elg_text", "").strip()
                 is_jetstream = self._data[CONF_SYSTEM_TYPE] == SYSTEM_JETSTREAM
@@ -255,7 +261,7 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             switch_names[f"{dev:03d}.{btn:02d}"] = label
                 elif import_text:
                     # Elegance (and reserved eLite) use the .elg INI parser.
-                    cfg = parse_elg(import_text)
+                    cfg = elg_cfg = parse_elg(import_text)
                     if not cfg.loads and not cfg.scenes:
                         # Non-empty paste that yielded nothing: not a recognized
                         # Elegance .elg file or the wrong file. Tell the user
@@ -263,9 +269,11 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         raise ValueError("unrecognized import text")
                     # A .elg lists all 192 load slots, most unnamed/unused. Create
                     # only loads that are named OR referenced by a scene/keypad
-                    # button; skip the phantom defaults. Named loads are enabled;
-                    # used-but-unnamed loads are created disabled-by-default so
-                    # they can be turned on in HA's UI without a re-import.
+                    # button; skip the phantom defaults. Named loads are enabled.
+                    # A used-but-unnamed load is enabled when its Load Report
+                    # is on (Home Assistant will see it change), otherwise
+                    # created disabled-by-default so it can be turned on in
+                    # HA's UI without a re-import.
                     named = {idx for idx, name in cfg.loads.items() if name}
                     used = named | (cfg.referenced_loads & set(cfg.loads))
                     for idx in used:
@@ -273,7 +281,7 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         name = cfg.loads.get(idx, "")
                         if name:
                             load_names[str(idx)] = name
-                        else:
+                        elif cfg.load_report.get(idx) is not True:
                             disabled.add(idx)
                         if not cfg.dimmable.get(idx, True):
                             nondimmable.add(idx)
@@ -324,6 +332,10 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     self._data[CONF_BUTTON_IDS] = [list(p) for p in sorted(button_pairs)]
                 else:
                     self._data[CONF_SWITCH_IDS] = sorted(switch_ids)
+                    if elg_cfg is not None:
+                        self._data.update(
+                            stored_reporting(elg_cfg, load_ids, switch_ids)
+                        )
 
                 if load_names:
                     self._options[OPT_LOAD_NAMES] = load_names
@@ -342,6 +354,15 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     self._data[CONF_TOPOLOGY] = TOPOLOGY_PER_DEVICE
                 # Only once nothing else can reject the import.
                 self._report_duplicate_device_ids(jts_duplicates)
+                notice = self._elegance_reporting_notice()
+                if notice is not None:
+                    return self.async_create_entry(
+                        title=title,
+                        data=self._data,
+                        options=self._options,
+                        description="elegance_reporting",
+                        description_placeholders=notice,
+                    )
                 return self.async_create_entry(
                     title=title, data=self._data, options=self._options
                 )
@@ -440,6 +461,13 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             await protocol.disconnect()
 
     # --- Reconfigure: re-read the JetStream project file --------------------
+
+    def _elegance_reporting_notice(self) -> dict[str, str] | None:
+        """Placeholders naming what will not report, or None when all will."""
+        gaps = reporting_gaps(self._data)
+        if not gaps.silent_inputs and not gaps.silent_loads:
+            return None
+        return reporting_placeholders(gaps, self._options)
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
