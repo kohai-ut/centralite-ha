@@ -13,6 +13,8 @@ An Elegance panel looks and works exactly as it did: one device, the same lights
 
 A panel added for the first time with v3.1 starts on the new layout.
 
+If a **Configure** screen shows blank rows or fields with no labels after an update, refresh the browser page (Ctrl+F5) or restart the mobile app. Home Assistant's page keeps an integration's screen text from before the update until it is reloaded.
+
 ## What the new layout is
 
 | Thing | Before | After moving |
