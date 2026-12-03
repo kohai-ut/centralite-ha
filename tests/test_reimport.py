@@ -491,6 +491,25 @@ async def test_reconfigure_rejects_a_bad_file_and_is_jetstream_only(hass):
         assert result["reason"] == "reconfigure_jetstream_only"
 
 
+async def test_reconfigure_is_refused_on_the_old_single_device_layout(hass):
+    """New features are built on the per-device layout only."""
+    data, options = _stored()
+    del data[CONF_TOPOLOGY]
+    entry = MockConfigEntry(
+        domain=DOMAIN, data=data, options=options,
+        title="JS old", unique_id="jetstream@/dev/ttyUSB9",
+    )
+    entry.add_to_hass(hass)
+    with patch(_JS, return_value=FakeProtocol()):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        result = await entry.start_reconfigure_flow(hass)
+        assert result["type"] is FlowResultType.ABORT
+        assert result["reason"] == "reconfigure_needs_new_layout"
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+
+
 async def test_change_a_device_id_by_hand(hass):
     entry, patcher = await _loaded(hass)
     try:

@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-02
+
 Version 3. JetStream changes how it appears in Home Assistant; Elegance is unchanged. See [docs/UPGRADING_TO_V3.md](docs/UPGRADING_TO_V3.md).
 
 ### Breaking
@@ -17,7 +19,7 @@ Version 3. JetStream changes how it appears in Home Assistant; Elegance is uncha
 - **Event and button entities for JetStream keypad buttons** ([#41](https://github.com/kohai-ut/centralite-ha/issues/41)). "Button N" records presses at the wall (a tap is a single press; a hold is a long press start and end; a double tap is two single presses). "Tap button N" presses the button from Home Assistant. "Hold button N", off by default, holds it for two seconds.
 - **Add, change and remove JetStream devices after setup** ([#42](https://github.com/kohai-ut/centralite-ha/issues/42), requested by @pgyrogear, whose patch supplied the batch format and two cases the plan had missed). From Configure: add a device, add several from a list, change a light between dimmer and on/off, or remove a device.
 - **Delete on a JetStream device's own page** removes that device, the same as Configure → Remove a device.
-- **Reconfigure from the JetStream project file.** After a system is reprogrammed, the bridge entry's Reconfigure option re-reads the `.jts` file, shows every difference and applies what you confirm. A device whose Device ID changed keeps its entities, names, area and history. Nothing is removed unless chosen. **Change a device's ID** in Configure does the same for one device. (Problem reported by @pgyrogear in [#43](https://github.com/kohai-ut/centralite-ha/issues/43).)
+- **Reconfigure from the JetStream project file.** Available once a bridge is on the new layout. After a system is reprogrammed, the bridge entry's Reconfigure option re-reads the `.jts` file, shows every difference and applies what you confirm. A device whose Device ID changed keeps its entities, names, area and history. Nothing is removed unless chosen. **Change a device's ID** in Configure does the same for one device. (Problem reported by @pgyrogear in [#43](https://github.com/kohai-ut/centralite-ha/issues/43).)
 - **Keypad buttons: what each one controls.** The import now keeps the device or scene each keypad button acts on, which the project file records and earlier versions discarded. Configure lists it for every button, and it appears in the Remove a keypad button list and in diagnostics. Buttons are still named by number. An existing bridge gets the data the first time it is reconfigured from the project file.
 - **Remove a keypad button** and **Remove a scene** from Configure (requested by @pgyrogear).
 - **Device ID shown on each JetStream device page**, as a diagnostic entity, and a **Download diagnostics** file listing every stored ID and name (need reported by @pgyrogear).
@@ -33,6 +35,10 @@ Version 3. JetStream changes how it appears in Home Assistant; Elegance is uncha
 ### Fixed
 
 - Replaced two Home Assistant device-registry calls that stop working in Home Assistant 2027.8.
+
+### Development
+
+- Tests run with Home Assistant's official `pytest-homeassistant` plugin, against the current Home Assistant release.
 
 ## [2.0.2] - 2026-11-15
 
