@@ -50,7 +50,7 @@ In short: **LiteJet → built-in; Elegance / JetStream → here.** If you're not
 - **Sync Clock button (Elegance)** — a button entity that sets the bridge's real-time clock to HA's current time, so the panel's time-of-day schedules stay aligned. Automate the press (e.g. nightly) to correct clock drift. (JetStream has no clock command, so the button only appears on Elegance.) There's also an options toggle, **Sync bridge clock on connect**, that does this automatically after each connection (startup + reconnect) — race-free, no automation needed.
 - **One device per JetStream unit** — each dimmer, switch and keypad is its own device linked to the bridge, so it can have its own name and area. Elegance uses a single device for the panel
 - **Add, change and remove JetStream devices after setup** — from Configure, one at a time or several from a list, without removing the integration
-- **HACS-compatible** — install as a custom repository (default-listing planned once stable)
+- **Installs from the Marketplace** (called HACS before Home Assistant 2026.11), added by its repository link
 - **One-time migration from v1** — preserves areas, aliases, icons, and dashboard placements
 
 ## Before you start
@@ -101,15 +101,19 @@ The **Send T-Party** checkbox only appears after **Update Third Party** is check
 - **Load updates:** set each load to "third party output", or turn DIP switch 5 ON (which reports all loads, one per second). Without either, Home Assistant only learns of changes from the safety-net poll.
 - **Switch state:** a keypad button only reports press and release if its "send action" flag is set. Pressing it from Home Assistant works either way.
 
-## Installation (HACS custom repository)
+## Installation
 
-Until v2 ships to the HACS default repository:
+The integration is not in the default Marketplace list, so it is added by its link:
 
-1. In HA, open **HACS → Integrations → ⋮ → Custom repositories**.
-2. Add `https://github.com/kohai-ut/centralite-ha` with category **Integration**.
-3. Click **Download** on the Centralite Lighting entry.
+1. In Home Assistant, open **Settings → Marketplace**.
+2. Choose **Add from link** and enter `https://github.com/kohai-ut/centralite-ha`.
+3. Install **Centralite Lighting** from its entry.
 4. Restart Home Assistant.
 5. Go to **Settings → Devices & Services → Add Integration** and search for **Centralite**.
+
+On Home Assistant older than 2026.11 the Marketplace is the separate HACS add-on: **HACS → ⋮ → Custom repositories**, add the same link with category **Integration**, then **Download**. Those versions of Home Assistant can install v2.0.x only.
+
+To install a specific version, open the **⋮** menu on the Centralite Lighting entry and choose **Install another version**.
 
 ### Staying up to date
 
