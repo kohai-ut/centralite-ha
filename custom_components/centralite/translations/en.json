@@ -49,6 +49,9 @@
         }
       }
     },
+    "create_entry": {
+      "elegance_reporting": "Imported. Some of what was imported does not report to Home Assistant yet.\n\n**Inputs with Third Party Spontaneous Output set to Don't Send Data.** Home Assistant will not see these pressed at the wall.\n{inputs}\n\n**Loads with Load Report off.** Home Assistant only learns their level at the periodic check.\n{loads}\n\nTo change this, turn the option on in the Elegance programming software and send it to the panel."
+    },
     "abort": {
       "already_configured": "This bridge is already configured.",
       "reconfigure_successful": "The project file was applied.",

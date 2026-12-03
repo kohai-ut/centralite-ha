@@ -45,6 +45,14 @@ class ElgConfig:
     dimmable: dict[int, bool] = field(default_factory=dict)
     referenced_loads: set[int] = field(default_factory=set)
     switches: dict[int, str] = field(default_factory=dict)
+    # Per input (global switch index), for every input section in the file:
+    # whether Third Party Spontaneous Output is on (SENDACTION), and what
+    # the input controls: ("L" or "S", load or scene number).
+    send_action: dict[int, bool] = field(default_factory=dict)
+    input_targets: dict[int, tuple[str, int]] = field(default_factory=dict)
+    # Per load: the Load Report checkbox (AUX3). A load whose section has
+    # no AUX3 key is left out, meaning unknown.
+    load_report: dict[int, bool] = field(default_factory=dict)
 
 
 def _referenced_load_ids(text: str) -> set[int]:
@@ -145,6 +153,59 @@ def _named_switches(text: str) -> dict[int, str]:
     return switches
 
 
+def _sections(text: str) -> list[tuple[str, dict[str, str]]]:
+    """Every section as (header, key/value fields), in file order."""
+    out: list[tuple[str, dict[str, str]]] = []
+    fields: dict[str, str] | None = None
+    for raw_line in text.splitlines():
+        line = raw_line.rstrip("\r")
+        section_match = SECTION_RE.match(line)
+        if section_match:
+            fields = {}
+            out.append((section_match.group(1).strip(), fields))
+        elif fields is not None and "=" in line:
+            key, _, value = line.strip().partition("=")
+            fields[key.strip()] = value.strip()
+    return out
+
+
+def input_index(letter: str, number: int) -> int | None:
+    """Global switch index of input ``<letter><number>``, or None if invalid."""
+    if not ("A" <= letter <= "P") or not 1 <= number <= 24:
+        return None
+    return (ord(letter) - ord("A")) * 24 + number
+
+
+def _reporting(
+    text: str,
+) -> tuple[dict[int, bool], dict[int, tuple[str, int]], dict[int, bool]]:
+    """Reporting options and input targets, as the programming software shows.
+
+    SENDACTION is the input's "Third Party Spontaneous Output" option: the
+    panel announces that input's press and release only when it is set.
+    AUX3 is the load's "Load Report" checkbox.
+    """
+    send_action: dict[int, bool] = {}
+    targets: dict[int, tuple[str, int]] = {}
+    load_report: dict[int, bool] = {}
+    for header, fields in _sections(text):
+        button = BUTTON_HEADER_RE.match(header)
+        if button:
+            idx = input_index(button.group(1), int(button.group(2)))
+            if idx is None:
+                continue
+            if "SENDACTION" in fields:
+                send_action[idx] = fields["SENDACTION"].upper() == "TRUE"
+            kind, number = fields.get("LOAD/SCENE", ""), fields.get("#", "")
+            if kind in ("L", "S") and number.isdigit():
+                targets[idx] = (kind, int(number))
+            continue
+        load = LOAD_HEADER_RE.match(header)
+        if load and "AUX3" in fields:
+            load_report[int(load.group(1))] = fields["AUX3"].upper() == "YES"
+    return send_action, targets, load_report
+
+
 def parse_elg(text: str) -> ElgConfig:
     """Parse a .elg INI-style file and return load and scene name mappings.
 
@@ -199,7 +260,11 @@ def parse_elg(text: str) -> ElgConfig:
                 # dimmable; everything else (N, blank) as on/off.
                 dimmable[current_load] = value.strip().upper().startswith("Y")
 
+    send_action, input_targets, load_report = _reporting(text)
     return ElgConfig(
+        send_action=send_action,
+        input_targets=input_targets,
+        load_report=load_report,
         loads=loads,
         scenes=scenes,
         dimmable=dimmable,

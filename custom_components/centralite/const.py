@@ -29,6 +29,15 @@ CONF_SCENE_IDS: Final = "scene_ids"
 # Loads created but disabled-by-default (referenced by a scene/button but never
 # named in the .elg). Present in CONF_LOAD_IDS; users can enable them in the UI.
 CONF_DISABLED_LOADS: Final = "disabled_loads"
+# Elegance, from the .elg. All three are written together by an import of a
+# file, so their absence means "not known" (entry made before 3.1, or IDs
+# typed in by hand).
+# Imported inputs whose Third Party Spontaneous Output is on: list[int].
+CONF_INPUT_SEND_ACTION: Final = "input_send_action"
+# What each imported input controls: {"046"-style str(idx): ["L"|"S", number]}.
+CONF_INPUT_TARGETS: Final = "input_targets"
+# Imported loads whose Load Report is off: list[int].
+CONF_LOAD_REPORT_OFF: Final = "load_report_off"
 
 # Options keys
 OPT_LOAD_NAMES: Final = "load_names"
