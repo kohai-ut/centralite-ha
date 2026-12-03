@@ -33,11 +33,14 @@ from .const import (
     DOMAIN,
     EVENT_BUTTON,
     INPUT_ECHO_SECONDS,
+    INPUT_STUCK_SECONDS,
     OPT_POLL_INTERVAL,
+    OPT_SWITCH_NAMES,
     OPT_SYNC_CLOCK_ON_CONNECT,
     SYSTEM_LABELS,
     button_subtype,
 )
+from .elegance_devices import input_label, is_per_load
 from .protocol import LoadEvent, SceneEvent, SwitchEvent
 from .protocol.common import ProtocolError
 
@@ -106,6 +109,11 @@ class CentraliteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Reports we expect back from the panel for presses we sent:
         # (input, action) -> deadlines. See async_tap_input.
         self._expected_echoes: dict[tuple[int, str], list[float]] = {}
+        # Elegance, per-load layout: inputs pressed with no release yet (a
+        # timer each), and those that have passed INPUT_STUCK_SECONDS.
+        self._watch_stuck = is_per_load(entry.data)
+        self._press_timers: dict[int, CALLBACK_TYPE] = {}
+        self.stuck_inputs: set[int] = set()
         protocol.set_load_event_callback(self._on_load_event)
         protocol.set_switch_event_callback(self._on_switch_event)
         protocol.set_scene_event_callback(self._on_scene_event)
@@ -277,6 +285,7 @@ class CentraliteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_shutdown(self) -> None:
         """Cancel timers and disconnect from the bridge."""
         self._shutting_down = True
+        self._clear_stuck()
         self._cancel_poll()
         self._cancel_load_refresh()
         if self._reconnect_unsub is not None:
@@ -320,6 +329,8 @@ class CentraliteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Listeners are told about presses at the wall only. The bus event
         # below predates that distinction and keeps reporting everything.
         if not self._is_echo(event):
+            if self._watch_stuck:
+                self._track_stuck(event)
             for listener in list(self._button_listeners):
                 listener(event)
         self._fire_button_event(event)
@@ -343,6 +354,78 @@ class CentraliteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if deadline in pending:
                     pending.remove(deadline)
             raise
+
+    # --- Stuck inputs (Elegance) -------------------------------------------
+
+    def _track_stuck(self, event: SwitchEvent) -> None:
+        """Time each wall press; one still down after the limit is stuck."""
+        idx = event.idx
+        if cancel := self._press_timers.pop(idx, None):
+            cancel()
+        if event.action == "press":
+
+            @callback
+            def _stuck(_now: Any, idx: int = idx) -> None:
+                self._press_timers.pop(idx, None)
+                _LOGGER.warning(
+                    "Elegance input %s has been pressed for %s s with no "
+                    "release; the button may be stuck",
+                    input_label(idx),
+                    INPUT_STUCK_SECONDS,
+                )
+                self.stuck_inputs.add(idx)
+                self._stuck_changed()
+
+            self._press_timers[idx] = async_call_later(
+                self.hass, INPUT_STUCK_SECONDS, _stuck
+            )
+        elif event.action == "release" and idx in self.stuck_inputs:
+            self.stuck_inputs.discard(idx)
+            self._stuck_changed()
+
+    def stuck_input_labels(self) -> list[str]:
+        """Stuck inputs as the programming software shows them, with names."""
+        names = self.config_entry.options.get(OPT_SWITCH_NAMES, {})
+        return [
+            f"{input_label(idx)} {names.get(str(idx), '')}".rstrip()
+            for idx in sorted(self.stuck_inputs)
+        ]
+
+    def _stuck_issue_id(self) -> str:
+        return f"stuck_input_{self.config_entry.entry_id}"
+
+    def _stuck_changed(self) -> None:
+        """Bring the Repairs notice and the sensor in line with the set."""
+        from homeassistant.helpers import issue_registry as ir
+
+        if self.stuck_inputs:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                self._stuck_issue_id(),
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="stuck_input",
+                translation_placeholders={
+                    "title": self.device_name,
+                    "inputs": "\n".join(
+                        f"- {label}" for label in self.stuck_input_labels()
+                    ),
+                },
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, self._stuck_issue_id())
+        if not self._shutting_down and self.last_update_success:
+            self.async_set_updated_data(self.data)
+
+    def _clear_stuck(self) -> None:
+        """Forget every press in progress: a release may have been missed."""
+        for cancel in self._press_timers.values():
+            cancel()
+        self._press_timers.clear()
+        if self.stuck_inputs:
+            self.stuck_inputs.clear()
+            self._stuck_changed()
 
     def _is_echo(self, event: SwitchEvent) -> bool:
         """True if this report answers a press Home Assistant sent."""
@@ -422,6 +505,7 @@ class CentraliteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         _LOGGER.warning("Centralite bridge connection lost: %s", error)
         self._cancel_poll()  # poll would just raise against the dead link
         self._cancel_load_refresh()  # so would the remaining level queries
+        self._clear_stuck()
         self.async_set_update_error(
             UpdateFailed(f"Centralite bridge connection lost: {error}")
         )

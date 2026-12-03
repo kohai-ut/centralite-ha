@@ -226,6 +226,10 @@
     }
   },
   "issues": {
+    "stuck_input": {
+      "title": "{title}: an input may be stuck",
+      "description": "These inputs were pressed more than a minute ago and the panel has not reported a release:\n\n{inputs}\n\nA keypad button that sticks keeps acting on what it controls, for example ramping a light up and down. Press the button again at the wall to free it.\n\nThis notice clears by itself when the panel reports the release. The Stuck input sensor on the panel device is on for as long as this notice is shown."
+    },
     "v1_migration": {
       "title": "Centralite v1 entities were migrated",
       "description": "Your previous Centralite integration's entities have been adopted into the new v2 integration:\n\n- {migrated_count} lights/switches/buttons were renamed to the v2 unique_id format (their entity IDs, areas, aliases, icons, and dashboard placements were preserved).\n- {deleted_count} entities were removed: old `scene.*` entities (both `-ON` and `-OFF`). In v2 a scene is a single `switch.` entity, a different domain, so the old scene entities can't be reused and are recreated fresh as scene-switches.\n\n**You may need to update automations or dashboards** that referenced the old entity IDs — especially scenes, which move from `scene.turn_on` to a `switch.` entity. Home Assistant does not automatically rewrite YAML automation files.\n\nMigration log:\n\n{summary}"
@@ -248,6 +252,11 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "stuck_input": {
+        "name": "Stuck input"
+      }
+    },
     "event": {
       "keypad_button": {
         "name": "Button {number}"

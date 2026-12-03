@@ -21,7 +21,14 @@ _LOGGER = logging.getLogger(__name__)
 
 # Plain strings so this constant doesn't require importing the Platform enum
 # at module load (which would force a homeassistant import).
-PLATFORMS: list[str] = ["button", "event", "light", "sensor", "switch"]
+PLATFORMS: list[str] = [
+    "binary_sensor",
+    "button",
+    "event",
+    "light",
+    "sensor",
+    "switch",
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
