@@ -203,6 +203,7 @@ Once configured, **⋮ → Configure** on the integration:
 
 ## Troubleshooting
 
+- **A Configure screen shows blank rows or unlabelled fields after an update** — refresh the browser page (Ctrl+F5) or restart the mobile app. Home Assistant's page keeps an integration's screen text from before the update until it is reloaded.
 - **"Failed to connect to Centralite bridge"** — check the serial port path (see [Find the serial port path](#2-find-the-serial-port-path)) and that nothing else is using the port. Confirm the bridge LED activity. Confirm "send CR after responses" (Elegance Customer Options bit #6) is enabled.
 - **Lights show wrong initial state (Elegance)** — the load may not have Load Report ticked. Tick it in the Elegance Programming Software, OR rely on the safety-net poll. **Configure → Inputs and scenes** lists the loads and inputs that do not report.
 - **An Elegance input's event entity never fires** — its Third Party Spontaneous Output is set to Don't Send Data, or the `.elg` has not been re-read since it was changed. See [Elegance: one device per load](docs/ELEGANCE_PER_LOAD.md).
