@@ -125,7 +125,8 @@ def _update_layout_notice(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def _remove_button_switches_on_per_device(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> None:
-    """Drop the old JetStream button switches once an entry is per-device.
+    """Drop the old button (JetStream) or input (Elegance) switches once an
+    entry is on the per-device layout.
 
     An entry has the button switches (original layout) or the event and
     button entities (per-device layout), never both. Moving to per-device is
@@ -135,12 +136,17 @@ def _remove_button_switches_on_per_device(
     from homeassistant.helpers import entity_registry as er
 
     from .const import DOMAIN
+    from .elegance_devices import is_per_load
     from .jetstream_devices import is_per_device
 
-    if not is_per_device(entry.data):
+    if is_per_device(entry.data):
+        prefix = f"{entry.entry_id}_button_"
+    elif is_per_load(entry.data):
+        # Elegance input switches; scene switches have their own prefix.
+        prefix = f"{entry.entry_id}_switch_"
+    else:
         return
     registry = er.async_get(hass)
-    prefix = f"{entry.entry_id}_button_"
     for row in er.async_entries_for_config_entry(registry, entry.entry_id):
         if (
             row.domain == "switch"

@@ -26,6 +26,7 @@ from .const import (
     OPT_SWITCH_NAMES,
     SYSTEM_JETSTREAM,
 )
+from .elegance_devices import is_per_load
 from .entity import CentraliteBaseEntity
 from .jetstream_devices import is_per_device
 
@@ -45,7 +46,7 @@ async def async_setup_entry(
     coordinator: CentraliteCoordinator = hass.data[DOMAIN][entry.entry_id]
     entities: list[SwitchEntity] = []
 
-    if is_per_device(entry.data):
+    if is_per_device(entry.data) or is_per_load(entry.data):
         # Per-device layout: keypad buttons are event and button entities
         # (event.py, button.py), never switches.
         pass

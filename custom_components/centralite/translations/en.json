@@ -251,6 +251,9 @@
     "event": {
       "keypad_button": {
         "name": "Button {number}"
+      },
+      "input": {
+        "name": "Input {id}"
       }
     },
     "button": {
@@ -262,6 +265,12 @@
       },
       "sync_clock": {
         "name": "Sync Clock"
+      },
+      "tap_input": {
+        "name": "Tap {name}"
+      },
+      "tap_input_number": {
+        "name": "Tap input {id}"
       }
     },
     "light": {
