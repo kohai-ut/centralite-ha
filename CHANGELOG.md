@@ -9,7 +9,7 @@ Version 3. JetStream changes how it appears in Home Assistant; Elegance is uncha
 ### Breaking
 
 - **Requires Home Assistant 2026.12 or newer.** On an older Home Assistant, stay on v2.0.x.
-- **JetStream keypad button switches are replaced when a bridge moves to the new layout** ([#41](https://github.com/kohai-ut/centralite-ha/issues/41)). An existing bridge is not changed on update: it keeps its layout and its switches until you choose **Configure → Move to one device per JetStream unit**, which shows what will change first. A notice under Settings → Repairs explains this. In v4.0, bridges that have not moved will be moved automatically.
+- **JetStream keypad button switches are replaced when a bridge moves to the new layout** ([#41](https://github.com/kohai-ut/centralite-ha/issues/41)). An existing bridge is not changed on update: it keeps its layout and its switches until you choose **Configure → Move to one device per JetStream unit**, which shows what will change first. A notice under Settings → Repairs explains this. The old layout keeps working and gets no new features; a later major version will remove it, with notice beforehand and no date set.
 
 ### Added
 
