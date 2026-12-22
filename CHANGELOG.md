@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-22
+
 Elegance changes how it appears in Home Assistant, the way JetStream did in 3.0. JetStream is unchanged. See [docs/ELEGANCE_PER_LOAD.md](docs/ELEGANCE_PER_LOAD.md).
 
 Nothing moves on update. An existing Elegance panel keeps its single device until its owner chooses **Configure → Move to one device per load**. That move removes the Elegance input switches, so anything using them must be updated; light and scene entity IDs do not change.
