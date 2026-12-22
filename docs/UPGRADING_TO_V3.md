@@ -1,6 +1,6 @@
 # Upgrading to v3
 
-Version 3 changes how a **JetStream** system appears in Home Assistant. **Elegance is not changed.**
+Version 3 changes how a **JetStream** system appears in Home Assistant. **Elegance is not changed by 3.0;** version 3.1 gives it the same kind of layout, described in [Elegance: one device per load](ELEGANCE_PER_LOAD.md).
 
 Nothing moves when you update. An existing JetStream bridge keeps its current layout until you choose to move it.
 

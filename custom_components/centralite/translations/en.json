@@ -32,6 +32,31 @@
           "jts_text": "Contents of the .jts file"
         }
       },
+      "reconfigure_elg": {
+        "title": "Re-read the Elegance configuration file",
+        "description": "Use this after the panel has been reprogrammed: a load, input or scene was added or named, or a reporting option was changed. Save the configuration in the Elegance programming software, open the .elg file in a text editor and paste all of it here.\n\nThe next screen shows every difference from what Home Assistant has now. Nothing changes until you confirm there.",
+        "data": {
+          "elg_text": "Contents of the .elg file"
+        }
+      },
+      "reimport_elg_confirm": {
+        "title": "Changes found in the configuration file",
+        "description": "**New loads**. They are added unless you choose them below.\n{new_loads}\n\n**New inputs**. They are added unless you choose them below.\n{new_inputs}\n\n**New scenes**. They are added unless you choose them below.\n{new_scenes}\n\n**Loads that are no longer named or used in the file**. They are kept unless you choose them below.\n{missing_loads}\n\n**Inputs that are no longer named in the file**. They are kept unless you choose them below.\n{missing_inputs}\n\n**Scenes that are not in the file**. They are kept unless you choose them below.\n{missing_scenes}\n\n**Named differently in the file** (Home Assistant \u2192 file)\n{renamed}\n\n**Loads whose dimmer setting changed**, which will be updated\n{dimmer_changed}\n\nUnchanged: {unchanged}\n\n**Inputs with Third Party Spontaneous Output set to Don't Send Data.** Home Assistant will not see these pressed at the wall.\n{silent_inputs}\n\n**Loads with Load Report off.** Home Assistant only learns their level at the periodic check.\n{silent_loads}\n\nEverything is matched by its number. A load, input or scene that was given a different number in the programming software shows as one that is missing and one that is new.\n\nRemoving something deletes its entities and their history. Automations, Node-RED flows and dashboards that use them will stop working.",
+        "data": {
+          "skip_loads": "Don't add these loads",
+          "skip_inputs": "Don't add these inputs",
+          "skip_scenes": "Don't add these scenes",
+          "remove_loads": "Remove these loads",
+          "remove_inputs": "Remove these inputs",
+          "remove_scenes": "Remove these scenes",
+          "take_names": "Use the names from the file",
+          "confirm": "Apply these changes"
+        },
+        "data_description": {
+          "take_names": "Changes the names Home Assistant was given at import. A name you set yourself in Home Assistant is not affected.",
+          "skip_loads": "A declined item is offered again the next time you reconfigure."
+        }
+      },
       "reimport_confirm": {
         "title": "Changes found in the project file",
         "description": "**Devices whose Device ID changed** (old → new). Their entities, names, areas and history are kept.\n{moved}\n\n**New devices**. They are added unless you choose them below.\n{new}\n\n**Devices that are not in the file**. They are kept unless you choose them below.\n{missing}\n\n**Devices named differently in the file** (Home Assistant → file)\n{renamed}\n\n**Devices whose type or buttons changed**, which will be updated\n{type_changed}\n\n**New scenes**. They are added unless you choose them below.\n{new_scenes}\n\n**Scenes that are not in the file**. They are kept unless you choose them below.\n{missing_scenes}\n\nUnchanged devices: {unchanged}{blocked_note}\n\nA unit that was physically replaced shows as one device not in the file and one new device. To keep its entities, cancel, use Configure → Change a device's ID first, then come back.\n\nRemoving a device deletes its entities and their history. Automations, Node-RED flows and dashboards that use them will stop working.",
@@ -49,10 +74,14 @@
         }
       }
     },
+    "create_entry": {
+      "elegance_reporting": "Imported. Some of what was imported does not report to Home Assistant yet.\n\n**Inputs with Third Party Spontaneous Output set to Don't Send Data.** Home Assistant will not see these pressed at the wall.\n{inputs}\n\n**Loads with Load Report off.** Home Assistant only learns their level at the periodic check.\n{loads}\n\nTo change this, turn the option on in the Elegance programming software and send it to the panel."
+    },
     "abort": {
       "already_configured": "This bridge is already configured.",
       "reconfigure_successful": "The project file was applied.",
-      "reconfigure_jetstream_only": "Re-reading a project file is available for JetStream bridges only.",
+      "reconfigure_jetstream_only": "Re-reading a project file is not available for this system.",
+      "reconfigure_elg_needs_new_layout": "Re-reading the configuration file needs the layout with one device per load. Move this panel first: Configure > Move to one device per load.",
       "reconfigure_needs_new_layout": "Re-reading the project file needs the layout with one device per JetStream unit. Move this bridge first: Configure > Move to one device per JetStream unit."
     },
     "error": {
@@ -60,6 +89,7 @@
       "ids_out_of_range": "One or more IDs are outside the valid range for the selected system. Check your load, scene, and switch IDs.",
       "scan_failed": "Couldn't reach the JetStream bridge to scan for devices. Check the serial port and that nothing else is using it, then try again.",
       "jts_unreadable": "That isn't a readable JetStream .jts file. Paste the whole file, from the first line to the last.",
+      "elg_unreadable": "That isn't a readable Elegance .elg file. Paste the whole file, from the first line to the last.",
       "confirm_required": "Tick the box to apply, or close this window to leave everything as it is.",
       "id_occupied": "A device is moving to an ID that another device still uses. Choose that other device for removal, or cancel.",
       "id_out_of_range": "The file contains a Device ID outside 1 to 199.",
@@ -83,6 +113,8 @@
         "menu_options": {
           "settings": "Settings",
           "organize": "Move to one device per JetStream unit",
+          "organize_loads": "Move to one device per load",
+          "inputs": "Inputs and scenes: numbers and what each input controls",
           "add_device": "Add a device",
           "add_batch": "Add several devices",
           "change_device": "Change a device between dimmer and on/off",
@@ -110,6 +142,14 @@
         "description": "Today every light and keypad button sits under one bridge device. This moves each physical JetStream unit onto its own device, so it can have its own name and area.\n\n**What changes**\n- {units} devices are created, linked to the bridge.\n- {lights} lights move to their device. Their entity IDs, your names, icons and areas are kept.\n- {switches} keypad button switches are removed and replaced. Each button gets an event entity (\"Button N\", for presses at the wall) and a button entity (\"Tap button N\", to press it from Home Assistant).\n- Scenes stay on the bridge.\n- Anything that targets the whole bridge device will no longer include the lights.\n\n**Switches that will be removed**\n{switch_list}\n\n**Home Assistant automations and scripts that use them or target the bridge**\n{references}\n\nThis list covers Home Assistant automations and scripts only. It cannot see Node-RED flows, dashboards or templates; check those yourself.\n\n**Lights you renamed**\n{renamed}\n\nThese keep the name you gave them. To use the device's name instead, turn on \"Use device name\" in the light's settings afterwards.\n\nThis cannot be undone from here. Take a backup first; going back means restoring it.",
         "data": {
           "confirm": "I have a backup and want to move this bridge"
+        }
+      },
+      "organize_loads": {
+        "title": "Move to one device per load",
+        "description": "Today every light, input and scene sits under one panel device. This gives each load its own device, so it can have its own name and area, and replaces the input switches.\n\n**What changes**\n- {units} load devices are created, linked to the panel.\n- {lights} lights move to their device. Their entity IDs, icons and areas are kept. Names are kept too, except for the lights listed further down, where you choose.\n- {switches} input switches are removed and replaced. Each input gets an event entity (named as the input, for presses at the wall) and a button entity (\"Tap\" plus the input's name, to press it from Home Assistant).\n- Inputs, scenes and the clock button stay on the panel.\n- The panel stops offering the older \"pressed\" and \"released\" device triggers for new automations. Automations that already use them keep working.\n- Anything that targets the whole panel device will no longer include the lights.\n\n**Switches that will be removed**\n{switch_list}\n\n**Home Assistant automations and scripts that use them or target the panel**\n{references}\n\nThis list covers Home Assistant automations and scripts only. It cannot see Node-RED flows, dashboards or templates; check those yourself.\n\n**Lights that have their own name in Home Assistant** (that name \u2192 the name in the .elg file)\n{renamed}\n\nThese lights carry a name stored on the light itself, typed in at some point or left from an older version. Each load device holds one light, so after the move the light takes its device's name and has none of its own. Choose below which name the device gets. Entity IDs do not change either way, and a device can be renamed afterwards.\n\nAn input is only seen at the wall if its Third Party Spontaneous Output is set to Send Data in the Elegance programming software. After moving, use Reconfigure to read your .elg file, so Home Assistant can tell you which inputs and loads do not report.\n\nThis cannot be undone from here. Take a backup first; going back means restoring it.",
+        "data": {
+          "light_names": "Lights that have their own name",
+          "confirm": "I have a backup and want to move this panel"
         }
       },
       "add_device": {
@@ -194,6 +234,10 @@
           "new_id": "The Device ID shown in JetStream Designer."
         }
       },
+      "inputs": {
+        "title": "Inputs and scenes",
+        "description": "Each input is shown the way the Elegance programming software shows it, for example B22 (46): STAR board B, input 22, switch number 46. Home Assistant names inputs by the name in the file; use this list to see what each one controls.\n\n**Inputs that control a load** (input \u2192 load)\n{to_loads}\n\n**Inputs that control a scene** (input \u2192 scene)\n{to_scenes}\n\n**Inputs with nothing stored yet**\n{unknown}\n\n**Inputs with Third Party Spontaneous Output set to Don't Send Data.** Home Assistant will not see these pressed at the wall.\n{silent_inputs}\n\n**Loads with Load Report off.** Home Assistant only learns their level at the periodic check.\n{silent_loads}\n\n**Scenes**\n{scenes}\n\nThis is the configuration file as it was last read; the panel cannot report it. If inputs are listed with nothing stored, or the panel has been reprogrammed since, choose Reconfigure in the panel entry's menu and paste the current .elg file.\n\nSubmit goes back to the menu. Nothing is changed."
+      },
       "buttons": {
         "title": "Keypad buttons",
         "description": "What each keypad button is programmed to control, as read from the JetStream project file. Home Assistant names buttons by number; use this list to tell them apart, or to rename one yourself on its device page.\n\n{buttons}\n\nThis is the project file as it was last read; the bridge cannot report it. If a button shows —, or the system has been reprogrammed since, choose Reconfigure in the bridge entry's menu and paste the current file. A hold that only dims is not listed.\n\nSubmit goes back to the menu. Nothing is changed."
@@ -223,6 +267,10 @@
     }
   },
   "issues": {
+    "stuck_input": {
+      "title": "{title}: an input may be stuck",
+      "description": "These inputs were pressed more than a minute ago and the panel has not reported a release:\n\n{inputs}\n\nA keypad button that sticks keeps acting on what it controls, for example ramping a light up and down. Press the button again at the wall to free it.\n\nThis notice clears by itself when the panel reports the release. The Stuck input sensor on the panel device is on for as long as this notice is shown."
+    },
     "v1_migration": {
       "title": "Centralite v1 entities were migrated",
       "description": "Your previous Centralite integration's entities have been adopted into the new v2 integration:\n\n- {migrated_count} lights/switches/buttons were renamed to the v2 unique_id format (their entity IDs, areas, aliases, icons, and dashboard placements were preserved).\n- {deleted_count} entities were removed: old `scene.*` entities (both `-ON` and `-OFF`). In v2 a scene is a single `switch.` entity, a different domain, so the old scene entities can't be reused and are recreated fresh as scene-switches.\n\n**You may need to update automations or dashboards** that referenced the old entity IDs — especially scenes, which move from `scene.turn_on` to a `switch.` entity. Home Assistant does not automatically rewrite YAML automation files.\n\nMigration log:\n\n{summary}"
@@ -230,6 +278,10 @@
     "jts_duplicate_ids": {
       "title": "JetStream import: {count} Device ID(s) used more than once",
       "description": "Your JetStream `.jts` file has more than one device with the same Device ID. A Device ID is the address Home Assistant uses to reach a device through the bridge, so only one device per ID could be imported:\n\n{details}\n\nSetup finished and every other device was imported normally.\n\n**To fix it:** in JetStream Designer, give each of these devices its own Device ID and send the change to the device. Then export the `.jts` again, remove this integration entry and add it back with the new file. If the device that was not imported is one you don't need in Home Assistant, you can ignore this notice."
+    },
+    "elegance_layout_deprecated": {
+      "title": "{title}: move to one device per load",
+      "description": "This Elegance panel still shows every light, input and scene under a single device. A newer layout gives each load its own device, and replaces the input switches with event and button entities.\n\nNothing changes until you choose to move: go to **Settings > Devices & services > Centralite > Configure > Move to one device per load**. That screen lists exactly what will change, including the input switches that will be removed.\n\nThe single-device layout keeps working, but new features are only added to the new one. A later major version will remove the old layout; that will be announced here well beforehand. If you use the input switches in automations or Node-RED flows, move when you are ready to update them."
     },
     "jetstream_layout_deprecated": {
       "title": "{title}: move to one device per JetStream unit",
@@ -239,12 +291,23 @@
   "device": {
     "unit": {
       "name": "Device {id}"
+    },
+    "load": {
+      "name": "Load {id}"
     }
   },
   "entity": {
+    "binary_sensor": {
+      "stuck_input": {
+        "name": "Stuck input"
+      }
+    },
     "event": {
       "keypad_button": {
         "name": "Button {number}"
+      },
+      "input": {
+        "name": "Input {id}"
       }
     },
     "button": {
@@ -256,6 +319,12 @@
       },
       "sync_clock": {
         "name": "Sync Clock"
+      },
+      "tap_input": {
+        "name": "Tap {name}"
+      },
+      "tap_input_number": {
+        "name": "Tap input {id}"
       }
     },
     "light": {
@@ -277,6 +346,9 @@
     "sensor": {
       "device_id": {
         "name": "Device ID"
+      },
+      "load_number": {
+        "name": "Load number"
       }
     }
   },
@@ -288,6 +360,12 @@
     }
   },
   "selector": {
+    "light_names": {
+      "options": {
+        "keep_mine": "Keep the names they have in Home Assistant",
+        "from_file": "Use the names from the .elg file"
+      }
+    },
     "device_type": {
       "options": {
         "dimmer": "Dimmer",

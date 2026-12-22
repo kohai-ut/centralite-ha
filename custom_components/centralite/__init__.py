@@ -21,7 +21,14 @@ _LOGGER = logging.getLogger(__name__)
 
 # Plain strings so this constant doesn't require importing the Platform enum
 # at module load (which would force a homeassistant import).
-PLATFORMS: list[str] = ["button", "event", "light", "sensor", "switch"]
+PLATFORMS: list[str] = [
+    "binary_sensor",
+    "button",
+    "event",
+    "light",
+    "sensor",
+    "switch",
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -89,8 +96,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
-def _layout_issue_id(entry: ConfigEntry) -> str:
-    return f"jetstream_layout_{entry.entry_id}"
+def _layout_issue_id(entry: ConfigEntry, system: str = "jetstream") -> str:
+    return f"{system}_layout_{entry.entry_id}"
 
 
 def _update_layout_notice(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -102,13 +109,29 @@ def _update_layout_notice(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """
     from homeassistant.helpers import issue_registry as ir
 
-    from .const import CONF_SYSTEM_TYPE, DOMAIN, SYSTEM_JETSTREAM
+    from .const import CONF_SYSTEM_TYPE, DOMAIN, SYSTEM_ELEGANCE, SYSTEM_JETSTREAM
+    from .elegance_devices import is_per_load
     from .jetstream_devices import is_per_device
 
+    system = entry.data.get(CONF_SYSTEM_TYPE)
+    if system == SYSTEM_ELEGANCE:
+        # The same kind of notice for an Elegance panel still on one device.
+        issue_id = _layout_issue_id(entry, "elegance")
+        if is_per_load(entry.data):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+            return
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="elegance_layout_deprecated",
+            translation_placeholders={"title": entry.title},
+        )
+        return
     issue_id = _layout_issue_id(entry)
-    if entry.data.get(CONF_SYSTEM_TYPE) != SYSTEM_JETSTREAM or is_per_device(
-        entry.data
-    ):
+    if system != SYSTEM_JETSTREAM or is_per_device(entry.data):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
         return
     ir.async_create_issue(
@@ -125,7 +148,8 @@ def _update_layout_notice(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def _remove_button_switches_on_per_device(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> None:
-    """Drop the old JetStream button switches once an entry is per-device.
+    """Drop the old button (JetStream) or input (Elegance) switches once an
+    entry is on the per-device layout.
 
     An entry has the button switches (original layout) or the event and
     button entities (per-device layout), never both. Moving to per-device is
@@ -135,12 +159,17 @@ def _remove_button_switches_on_per_device(
     from homeassistant.helpers import entity_registry as er
 
     from .const import DOMAIN
+    from .elegance_devices import is_per_load
     from .jetstream_devices import is_per_device
 
-    if not is_per_device(entry.data):
+    if is_per_device(entry.data):
+        prefix = f"{entry.entry_id}_button_"
+    elif is_per_load(entry.data):
+        # Elegance input switches; scene switches have their own prefix.
+        prefix = f"{entry.entry_id}_switch_"
+    else:
         return
     registry = er.async_get(hass)
-    prefix = f"{entry.entry_id}_button_"
     for row in er.async_entries_for_config_entry(registry, entry.entry_id):
         if (
             row.domain == "switch"
@@ -166,18 +195,38 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: ConfigEntry, device: DeviceEntry
 ) -> bool:
-    """Allow Delete on a JetStream unit's device page.
+    """Allow Delete on a JetStream unit's or an Elegance load's device page.
 
     Home Assistant removes the device and its entities once this returns
     True. The unit is also taken out of the stored device lists here, or the
     next load would create it again. The bridge device cannot be deleted
     this way; remove the integration entry for that.
     """
+    from .const import CONF_LOAD_IDS
+    from .elegance_devices import parse_load_identifier
+    from .elegance_reimport import remove_load
     from .jetstream_devices import (
         DeviceEditError,
         parse_unit_identifier,
         remove_unit,
     )
+
+    load = next(
+        (
+            parsed
+            for identifier in device.identifiers
+            if (parsed := parse_load_identifier(entry.entry_id, identifier))
+            is not None
+        ),
+        None,
+    )
+    if load is not None:
+        if load in entry.data.get(CONF_LOAD_IDS, []):
+            _LOGGER.info("Removing Elegance load %03d at the user's request", load)
+            data, options = remove_load(entry.data, entry.options, load)
+            # The entry's update listener reloads it once.
+            hass.config_entries.async_update_entry(entry, data=data, options=options)
+        return True
 
     idx = next(
         (
@@ -213,6 +262,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
     ir.async_delete_issue(hass, DOMAIN, f"jts_duplicate_ids_{entry.unique_id}")
     ir.async_delete_issue(hass, DOMAIN, _layout_issue_id(entry))
+    ir.async_delete_issue(hass, DOMAIN, _layout_issue_id(entry, "elegance"))
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:

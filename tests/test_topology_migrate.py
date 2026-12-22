@@ -308,7 +308,8 @@ async def test_notice_clears_after_moving(hass):
     assert _issue(hass, entry) is None
 
 
-async def test_elegance_gets_no_notice_and_no_menu(hass):
+async def test_elegance_gets_no_jetstream_notice_or_jetstream_move(hass):
+    """Elegance has its own notice and move (test_elegance_move.py)."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         data={
@@ -325,7 +326,7 @@ async def test_elegance_gets_no_notice_and_no_menu(hass):
     await _setup(hass, entry, path=_ELG, proto=FakeProtocol(bulk_loads={1: True}))
     assert _issue(hass, entry) is None
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["type"] is FlowResultType.FORM
+    assert "organize" not in result["menu_options"]
 
 
 async def test_empty_lists_are_not_shown_as_a_lone_hyphen(hass):

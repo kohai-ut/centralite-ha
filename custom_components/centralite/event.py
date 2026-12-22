@@ -27,7 +27,8 @@ from homeassistant.components.event import (
 )
 from homeassistant.core import callback
 
-from .const import CONF_BUTTON_IDS, DOMAIN
+from .const import CONF_BUTTON_IDS, CONF_SWITCH_IDS, DOMAIN, OPT_SWITCH_NAMES
+from .elegance_devices import is_per_load
 from .entity import CentraliteBaseEntity
 from .jetstream_devices import is_per_device
 
@@ -57,9 +58,15 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
+    coordinator: CentraliteCoordinator = hass.data[DOMAIN][entry.entry_id]
+    if is_per_load(entry.data):
+        async_add_entities(
+            CentraliteInputEvent(coordinator, idx)
+            for idx in entry.data.get(CONF_SWITCH_IDS, [])
+        )
+        return
     if not is_per_device(entry.data):
         return
-    coordinator: CentraliteCoordinator = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
         CentraliteButtonEvent(coordinator, pair[0], pair[1])
         for pair in entry.data.get(CONF_BUTTON_IDS, [])
@@ -102,6 +109,54 @@ class CentraliteButtonEvent(CentraliteBaseEntity, EventEntity):
         if (event.idx, event.button) != self._key:
             return
         event_type = _ACTION_TO_EVENT.get(event.action)
+        if event_type is None:
+            return
+        self._trigger_event(event_type)
+        self.async_write_ha_state()
+
+
+class CentraliteInputEvent(CentraliteBaseEntity, EventEntity):
+    """One Elegance input (a keypad button), as pressed at the wall.
+
+    The panel reports the moment an input closes and the moment it opens, and
+    nothing else: it does not say whether that was a tap or a hold. Those two
+    edges are Home Assistant's ``press_start`` and ``press_end``. Only an
+    input whose Third Party Spontaneous Output is on in the programming
+    software is reported at all.
+    """
+
+    _attr_device_class = EventDeviceClass.BUTTON
+    _attr_event_types = [  # noqa: RUF012 - Home Assistant entity attribute
+        ButtonEventType.PRESS_START,
+        ButtonEventType.PRESS_END,
+    ]
+    _ACTIONS: Final = {
+        "press": ButtonEventType.PRESS_START,
+        "release": ButtonEventType.PRESS_END,
+    }
+
+    def __init__(self, coordinator: CentraliteCoordinator, idx: int) -> None:
+        super().__init__(coordinator)
+        self._idx = idx
+        self._attr_unique_id = f"{self._entry_id}_input_event_{idx:03d}"
+        names = coordinator.config_entry.options.get(OPT_SWITCH_NAMES, {})
+        self._set_name(names.get(str(idx)), "input", id=f"{idx:03d}")
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            self.coordinator.async_add_button_listener(self._on_button)
+        )
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Ignore coordinator refreshes: only an input report changes this entity."""
+
+    @callback
+    def _on_button(self, event: SwitchEvent) -> None:
+        if event.idx != self._idx:
+            return
+        event_type = self._ACTIONS.get(event.action)
         if event_type is None:
             return
         self._trigger_event(event_type)

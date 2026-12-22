@@ -17,6 +17,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
+from .elegance_devices import load_identifier
 from .jetstream_devices import unit_identifier
 from .jetstream_reimport import rekey_unique_id
 
@@ -99,3 +100,52 @@ def async_remove_scene_row(hass: HomeAssistant, entry: ConfigEntry, idx: int) ->
     )
     if entity_id:
         ent_reg.async_remove(entity_id)
+
+
+def _remove_by_unique_id(
+    hass: HomeAssistant, entry: ConfigEntry, suffixes: tuple[str, ...]
+) -> None:
+    ent_reg = er.async_get(hass)
+    wanted = {f"{entry.entry_id}_{suffix}" for suffix in suffixes}
+    for row in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+        if row.platform == DOMAIN and row.unique_id in wanted:
+            ent_reg.async_remove(row.entity_id)
+
+
+@callback
+def async_remove_load_rows(hass: HomeAssistant, entry: ConfigEntry, idx: int) -> None:
+    """Delete one Elegance load's entities and its device."""
+    _remove_by_unique_id(
+        hass, entry, (f"load_{idx:03d}", f"load_number_{idx:03d}")
+    )
+    dev_reg = dr.async_get(hass)
+    device = dev_reg.async_get_device_by_identifier(
+        load_identifier(entry.entry_id, idx), entry.entry_id
+    )
+    if device is not None:
+        dev_reg.async_remove_device(device.id)
+
+
+@callback
+def async_remove_input_rows(hass: HomeAssistant, entry: ConfigEntry, idx: int) -> None:
+    """Delete one Elegance input's entities (either layout's)."""
+    _remove_by_unique_id(
+        hass,
+        entry,
+        (f"input_event_{idx:03d}", f"input_tap_{idx:03d}", f"switch_{idx:03d}"),
+    )
+
+
+@callback
+def async_enable_reporting_loads(
+    hass: HomeAssistant, entry: ConfigEntry, loads: set[int]
+) -> None:
+    """Switch on lights the import had held back, never one the user disabled."""
+    ent_reg = er.async_get(hass)
+    for idx in loads:
+        entity_id = ent_reg.async_get_entity_id(
+            "light", DOMAIN, f"{entry.entry_id}_load_{idx:03d}"
+        )
+        row = ent_reg.async_get(entity_id) if entity_id else None
+        if row is not None and row.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
+            ent_reg.async_update_entity(entity_id, disabled_by=None)

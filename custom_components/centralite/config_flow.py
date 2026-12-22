@@ -46,6 +46,15 @@ from .const import (
     SYSTEM_JETSTREAM,
     SYSTEM_LABELS,
 )
+from .elegance_devices import (
+    NONE_MARK,
+    input_label,
+    input_rows,
+    is_per_load,
+    reporting_gaps,
+    reporting_placeholders,
+    stored_reporting,
+)
 from .jetstream_buttons import describe_button, stored_targets
 from .jetstream_devices import (
     CONF_BUTTON_TARGETS,
@@ -186,6 +195,7 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._data: dict[str, Any] = {}
         self._options: dict[str, Any] = {}
         self._reimport: tuple[JtsConfig, Comparison] | None = None
+        self._reimport_elg: tuple[Any, Any] | None = None
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -217,6 +227,7 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 nondimmable: set[int] = set()
                 disabled: set[int] = set()
                 jts_duplicates: dict[int, tuple[str, ...]] = {}
+                elg_cfg = None
 
                 import_text = user_input.get("elg_text", "").strip()
                 is_jetstream = self._data[CONF_SYSTEM_TYPE] == SYSTEM_JETSTREAM
@@ -255,7 +266,7 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             switch_names[f"{dev:03d}.{btn:02d}"] = label
                 elif import_text:
                     # Elegance (and reserved eLite) use the .elg INI parser.
-                    cfg = parse_elg(import_text)
+                    cfg = elg_cfg = parse_elg(import_text)
                     if not cfg.loads and not cfg.scenes:
                         # Non-empty paste that yielded nothing: not a recognized
                         # Elegance .elg file or the wrong file. Tell the user
@@ -263,9 +274,11 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         raise ValueError("unrecognized import text")
                     # A .elg lists all 192 load slots, most unnamed/unused. Create
                     # only loads that are named OR referenced by a scene/keypad
-                    # button; skip the phantom defaults. Named loads are enabled;
-                    # used-but-unnamed loads are created disabled-by-default so
-                    # they can be turned on in HA's UI without a re-import.
+                    # button; skip the phantom defaults. Named loads are enabled.
+                    # A used-but-unnamed load is enabled when its Load Report
+                    # is on (Home Assistant will see it change), otherwise
+                    # created disabled-by-default so it can be turned on in
+                    # HA's UI without a re-import.
                     named = {idx for idx, name in cfg.loads.items() if name}
                     used = named | (cfg.referenced_loads & set(cfg.loads))
                     for idx in used:
@@ -273,7 +286,7 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         name = cfg.loads.get(idx, "")
                         if name:
                             load_names[str(idx)] = name
-                        else:
+                        elif cfg.load_report.get(idx) is not True:
                             disabled.add(idx)
                         if not cfg.dimmable.get(idx, True):
                             nondimmable.add(idx)
@@ -324,6 +337,10 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     self._data[CONF_BUTTON_IDS] = [list(p) for p in sorted(button_pairs)]
                 else:
                     self._data[CONF_SWITCH_IDS] = sorted(switch_ids)
+                    if elg_cfg is not None:
+                        self._data.update(
+                            stored_reporting(elg_cfg, load_ids, switch_ids)
+                        )
 
                 if load_names:
                     self._options[OPT_LOAD_NAMES] = load_names
@@ -337,11 +354,20 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     self._options[OPT_NONDIMMABLE_LOADS] = sorted(nondimmable)
 
                 title = f"Centralite {SYSTEM_LABELS[self._data[CONF_SYSTEM_TYPE]]}"
-                if self._data[CONF_SYSTEM_TYPE] == SYSTEM_JETSTREAM:
-                    # New JetStream installs start on one device per unit.
-                    self._data[CONF_TOPOLOGY] = TOPOLOGY_PER_DEVICE
+                # New installs start on one device per JetStream unit, or per
+                # Elegance load. Only an existing entry is ever on the old layout.
+                self._data[CONF_TOPOLOGY] = TOPOLOGY_PER_DEVICE
                 # Only once nothing else can reject the import.
                 self._report_duplicate_device_ids(jts_duplicates)
+                notice = self._elegance_reporting_notice()
+                if notice is not None:
+                    return self.async_create_entry(
+                        title=title,
+                        data=self._data,
+                        options=self._options,
+                        description="elegance_reporting",
+                        description_placeholders=notice,
+                    )
                 return self.async_create_entry(
                     title=title, data=self._data, options=self._options
                 )
@@ -441,11 +467,23 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     # --- Reconfigure: re-read the JetStream project file --------------------
 
+    def _elegance_reporting_notice(self) -> dict[str, str] | None:
+        """Placeholders naming what will not report, or None when all will."""
+        gaps = reporting_gaps(self._data)
+        if not gaps.silent_inputs and not gaps.silent_loads:
+            return None
+        return reporting_placeholders(gaps, self._options)
+
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Paste the project file again; nothing changes until confirmed."""
         entry = self._get_reconfigure_entry()
+        if entry.data.get(CONF_SYSTEM_TYPE) == SYSTEM_ELEGANCE:
+            if not is_per_load(entry.data):
+                # Like JetStream: the old layout gets no new features.
+                return self.async_abort(reason="reconfigure_elg_needs_new_layout")
+            return await self.async_step_reconfigure_elg()
         if entry.data.get(CONF_SYSTEM_TYPE) != SYSTEM_JETSTREAM:
             return self.async_abort(reason="reconfigure_jetstream_only")
         if not is_per_device(entry.data):
@@ -627,6 +665,171 @@ class CentraliteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             },
         )
 
+    # --- Reconfigure: re-read the Elegance .elg ------------------------------
+
+    async def async_step_reconfigure_elg(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Paste the .elg again; nothing changes until confirmed."""
+        from .elegance_reimport import compare as compare_elg
+
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            cfg = parse_elg(user_input.get("elg_text", "").strip())
+            if not cfg.loads and not cfg.scenes:
+                errors["base"] = "elg_unreadable"
+            else:
+                self._reimport_elg = (
+                    cfg,
+                    compare_elg(entry.data, entry.options, cfg),
+                )
+                return await self.async_step_reimport_elg_confirm()
+        return self.async_show_form(
+            step_id="reconfigure_elg",
+            data_schema=vol.Schema({vol.Required("elg_text"): _MULTILINE_SELECTOR}),
+            errors=errors,
+        )
+
+    async def async_step_reimport_elg_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show every difference; apply only what is confirmed."""
+        from .elegance_reimport import apply as apply_elg
+        from .unit_registry import (
+            async_enable_reporting_loads,
+            async_remove_input_rows,
+            async_remove_load_rows,
+            async_remove_scene_row,
+        )
+
+        entry = self._get_reconfigure_entry()
+        if self._reimport_elg is None:
+            return await self.async_step_reconfigure_elg()
+        cfg, diff = self._reimport_elg
+        options = entry.options
+        held = {
+            "load": options.get(OPT_LOAD_NAMES, {}),
+            "input": options.get(OPT_SWITCH_NAMES, {}),
+            "scene": options.get(OPT_SCENE_NAMES, {}),
+        }
+
+        def label(kind: str, idx: int, name: str | None = None) -> str:
+            shown = name if name is not None else held[kind].get(str(idx), "")
+            number = input_label(idx) if kind == "input" else f"{idx:03d}"
+            return f"{number} {shown or ''}".strip()
+
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if not user_input.get("confirm"):
+                errors["confirm"] = "confirm_required"
+            else:
+
+                def picked(key: str) -> set[int]:
+                    return {int(i) for i in user_input.get(key, [])}
+
+                data, new_options = apply_elg(
+                    entry.data,
+                    options,
+                    cfg,
+                    diff,
+                    skip_loads=picked("skip_loads"),
+                    skip_inputs=picked("skip_inputs"),
+                    skip_scenes=picked("skip_scenes"),
+                    remove_loads=picked("remove_loads"),
+                    remove_inputs=picked("remove_inputs"),
+                    remove_scenes=picked("remove_scenes"),
+                    take_names=bool(user_input.get("take_names")),
+                )
+                for idx in picked("remove_loads") & set(diff.missing_loads):
+                    async_remove_load_rows(self.hass, entry, idx)
+                for idx in picked("remove_inputs") & set(diff.missing_inputs):
+                    async_remove_input_rows(self.hass, entry, idx)
+                for idx in picked("remove_scenes") & set(diff.missing_scenes):
+                    async_remove_scene_row(self.hass, entry, idx)
+                # A load the import held back because it did not report, and
+                # which now does (or now has a name).
+                async_enable_reporting_loads(
+                    self.hass,
+                    entry,
+                    set(entry.data.get(CONF_DISABLED_LOADS, []))
+                    - set(data.get(CONF_DISABLED_LOADS, [])),
+                )
+                # One update; the entry's own listener reloads it once.
+                self.hass.config_entries.async_update_entry(
+                    entry, data=data, options=new_options
+                )
+                return self.async_abort(reason="reconfigure_successful")
+
+        file_names = {"load": cfg.loads, "input": cfg.switches, "scene": cfg.scenes}
+        schema: dict[Any, Any] = {}
+        for key, kind, items, from_file in (
+            ("skip_loads", "load", diff.new_loads, True),
+            ("skip_inputs", "input", diff.new_inputs, True),
+            ("skip_scenes", "scene", diff.new_scenes, True),
+            ("remove_loads", "load", diff.missing_loads, False),
+            ("remove_inputs", "input", diff.missing_inputs, False),
+            ("remove_scenes", "scene", diff.missing_scenes, False),
+        ):
+            if not items:
+                continue
+            schema[vol.Optional(key, default=[])] = SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        {
+                            "value": str(idx),
+                            "label": label(
+                                kind,
+                                idx,
+                                file_names[kind].get(idx, "") if from_file else None,
+                            ),
+                        }
+                        for idx in items
+                    ],
+                    multiple=True,
+                )
+            )
+        if diff.renamed:
+            schema[vol.Optional("take_names", default=False)] = BooleanSelector()
+        schema[vol.Required("confirm", default=False)] = BooleanSelector()
+
+        # What would not report with everything offered accepted and nothing
+        # removed: the fullest list the user could end up with.
+        full_data, full_options = apply_elg(entry.data, options, cfg, diff)
+        silent = reporting_placeholders(reporting_gaps(full_data), full_options)
+
+        def listed(kind: str, items: list[int], *, from_file: bool) -> str:
+            return _markdown_list(
+                [
+                    label(kind, i, file_names[kind].get(i, "") if from_file else None)
+                    for i in items
+                ]
+            )
+
+        return self.async_show_form(
+            step_id="reimport_elg_confirm",
+            data_schema=vol.Schema(schema),
+            errors=errors,
+            description_placeholders={
+                "new_loads": listed("load", diff.new_loads, from_file=True),
+                "new_inputs": listed("input", diff.new_inputs, from_file=True),
+                "new_scenes": listed("scene", diff.new_scenes, from_file=True),
+                "missing_loads": listed("load", diff.missing_loads, from_file=False),
+                "missing_inputs": listed("input", diff.missing_inputs, from_file=False),
+                "missing_scenes": listed("scene", diff.missing_scenes, from_file=False),
+                "renamed": _markdown_list(
+                    [
+                        f"{label(kind, idx, '')}: {old or NONE_MARK} \u2192 {new}"
+                        for kind, idx, old, new in diff.renamed
+                    ]
+                ),
+                "dimmer_changed": listed("load", diff.dimmer_changed, from_file=False),
+                "silent_inputs": silent["inputs"],
+                "silent_loads": silent["loads"],
+                "unchanged": str(diff.unchanged),
+            },
+        )
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
@@ -681,6 +884,20 @@ class CentraliteOptionsFlow(OptionsFlow):
             # one device per unit from here. Devices are edited after the move.
             return self.async_show_menu(
                 step_id="init", menu_options=["settings", "organize"]
+            )
+        if (
+            user_input is None
+            and data.get(CONF_SYSTEM_TYPE) == SYSTEM_ELEGANCE
+            and not is_per_load(data)
+        ):
+            # An Elegance entry still on the single panel device can move to
+            # one device per load from here.
+            return self.async_show_menu(
+                step_id="init", menu_options=["settings", "organize_loads"]
+            )
+        if user_input is None and is_per_load(data):
+            return self.async_show_menu(
+                step_id="init", menu_options=["settings", "inputs"]
             )
         return await self._settings_form("init", user_input)
 
@@ -1017,6 +1234,41 @@ class CentraliteOptionsFlow(OptionsFlow):
             description_placeholders={"buttons": "\n\n".join(blocks)},
         )
 
+    async def async_step_inputs(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Read-only: each Elegance input's position and target, and scenes."""
+        if user_input is not None:
+            return await self.async_step_init()
+        entry = self.config_entry
+        rows = input_rows(entry.data, entry.options)
+
+        def line(row: Any) -> str:
+            head = f"{row.label} {row.name}".strip()
+            if row.kind is None:
+                return head
+            return f"{head} \u2192 {row.number:03d} {row.target_name}".strip()
+
+        silent = reporting_placeholders(reporting_gaps(entry.data), entry.options)
+        scene_names = entry.options.get(OPT_SCENE_NAMES, {})
+        return self.async_show_form(
+            step_id="inputs",
+            data_schema=vol.Schema({}),
+            description_placeholders={
+                "to_loads": _markdown_list([line(r) for r in rows if r.kind == "L"]),
+                "to_scenes": _markdown_list([line(r) for r in rows if r.kind == "S"]),
+                "unknown": _markdown_list([line(r) for r in rows if r.kind is None]),
+                "silent_inputs": silent["inputs"],
+                "silent_loads": silent["loads"],
+                "scenes": _markdown_list(
+                    [
+                        f"{idx:03d} {scene_names.get(str(idx), '')}".strip()
+                        for idx in sorted(entry.data.get(CONF_SCENE_IDS, []))
+                    ]
+                ),
+            },
+        )
+
     async def async_step_remove_button(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -1221,9 +1473,30 @@ class CentraliteOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Preview and confirm the move to one device per JetStream unit."""
-        from .topology_migrate import async_prepare_units, build_preview
+        return await self._organize("organize", user_input)
+
+    async def async_step_organize_loads(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Preview and confirm the move to one device per Elegance load."""
+        return await self._organize("organize_loads", user_input)
+
+    async def _organize(
+        self, step_id: str, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        from .topology_migrate import (
+            LIGHT_NAMES_FROM_FILE,
+            LIGHT_NAMES_KEEP_MINE,
+            async_prepare_units,
+            async_settle_light_names,
+            build_preview,
+            renamed_light_names,
+        )
 
         entry = self.config_entry
+        # Elegance only: a load device holds one light, so a light's own
+        # stored name is settled as part of the move. JetStream is as it was.
+        per_load_move = step_id == "organize_loads"
         if entry.entry_id not in self.hass.data.get(DOMAIN, {}):
             return self.async_abort(reason="not_loaded")
         preview = build_preview(self.hass, entry)
@@ -1236,6 +1509,12 @@ class CentraliteOptionsFlow(OptionsFlow):
         if user_input is not None:
             if user_input.get("confirm"):
                 async_prepare_units(self.hass, entry)
+                if per_load_move:
+                    async_settle_light_names(
+                        self.hass,
+                        entry,
+                        user_input.get("light_names", LIGHT_NAMES_KEEP_MINE),
+                    )
                 # One data change; the entry's update listener reloads it once.
                 self.hass.config_entries.async_update_entry(
                     entry, data={**entry.data, CONF_TOPOLOGY: TOPOLOGY_PER_DEVICE}
@@ -1243,11 +1522,25 @@ class CentraliteOptionsFlow(OptionsFlow):
                 return self.async_create_entry(title="", data=dict(entry.options))
             errors["confirm"] = "confirm_required"
 
+        schema: dict[Any, Any] = {}
+        renamed = _markdown_list(preview.renamed_lights)
+        if per_load_move:
+            pairs = renamed_light_names(self.hass, entry)
+            renamed = _markdown_list(pairs)
+            if pairs:
+                schema[
+                    vol.Required("light_names", default=LIGHT_NAMES_KEEP_MINE)
+                ] = SelectSelector(
+                    SelectSelectorConfig(
+                        options=[LIGHT_NAMES_KEEP_MINE, LIGHT_NAMES_FROM_FILE],
+                        translation_key="light_names",
+                        mode=SelectSelectorMode.LIST,
+                    )
+                )
+        schema[vol.Required("confirm", default=False)] = BooleanSelector()
         return self.async_show_form(
-            step_id="organize",
-            data_schema=vol.Schema(
-                {vol.Required("confirm", default=False): BooleanSelector()}
-            ),
+            step_id=step_id,
+            data_schema=vol.Schema(schema),
             errors=errors,
             description_placeholders={
                 "units": str(preview.units),
@@ -1255,6 +1548,6 @@ class CentraliteOptionsFlow(OptionsFlow):
                 "switches": str(len(preview.removed_switches)),
                 "switch_list": _markdown_list(preview.removed_switches),
                 "references": _markdown_list(preview.references),
-                "renamed": _markdown_list(preview.renamed_lights),
+                "renamed": renamed,
             },
         )

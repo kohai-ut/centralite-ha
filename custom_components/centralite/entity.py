@@ -8,6 +8,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, MANUFACTURER
+from .elegance_devices import is_per_load, load_identifier
 from .jetstream_devices import is_per_device, unit_identifier, unit_name
 
 if TYPE_CHECKING:
@@ -17,10 +18,10 @@ if TYPE_CHECKING:
 class CentraliteBaseEntity(CoordinatorEntity["CentraliteCoordinator"]):
     """Common base: DeviceInfo and has_entity_name.
 
-    Entities belong to the bridge device unless the entry uses the JetStream
-    per-device layout AND the entity names the physical unit it lives on
-    (``unit_idx``). Scenes and every Elegance entity never pass a unit, so
-    they stay on the bridge.
+    Entities belong to the bridge device unless the entry uses the
+    per-device layout AND the entity names the thing it lives on
+    (``unit_idx``): a physical JetStream unit, or an Elegance load. Scenes
+    and Elegance inputs never pass one, so they stay on the bridge.
     """
 
     _attr_has_entity_name = True
@@ -31,7 +32,10 @@ class CentraliteBaseEntity(CoordinatorEntity["CentraliteCoordinator"]):
         super().__init__(coordinator)
         entry = coordinator.config_entry
         self._entry_id = entry.entry_id
-        self._on_unit = unit_idx is not None and is_per_device(entry.data)
+        self._per_load = is_per_load(entry.data)
+        self._on_unit = unit_idx is not None and (
+            is_per_device(entry.data) or self._per_load
+        )
         if unit_idx is not None and self._on_unit:
             self._attr_device_info = self._unit_device_info(unit_idx)
         else:
@@ -55,18 +59,21 @@ class CentraliteBaseEntity(CoordinatorEntity["CentraliteCoordinator"]):
             self._attr_translation_placeholders = placeholders
 
     def _unit_device_info(self, idx: int) -> DeviceInfo:
-        """One physical JetStream unit, reached through the bridge."""
+        """One JetStream unit or one Elegance load, reached through the bridge."""
         entry = self.coordinator.config_entry
-        info = DeviceInfo(
-            identifiers={unit_identifier(entry.entry_id, idx)},
-            manufacturer=MANUFACTURER,
+        identifier = (
+            load_identifier(entry.entry_id, idx)
+            if self._per_load
+            else unit_identifier(entry.entry_id, idx)
         )
+        info = DeviceInfo(identifiers={identifier}, manufacturer=MANUFACTURER)
         # The imported name, verbatim. A unit the import did not name gets a
-        # translated "Device {id}" rather than text built here.
+        # translated "Device {id}" ("Load {id}" on Elegance) rather than text
+        # built here.
         if name := unit_name(entry.options, idx):
             info["name"] = name
         else:
-            info["translation_key"] = "unit"
+            info["translation_key"] = "load" if self._per_load else "unit"
             info["translation_placeholders"] = {"id": f"{idx:03d}"}
         if bridge_id := self.coordinator.bridge_device_id():
             info["via_device_id"] = bridge_id

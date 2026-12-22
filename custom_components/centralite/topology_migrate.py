@@ -1,5 +1,5 @@
-"""Moving an existing JetStream entry from the single-bridge layout to one
-device per unit.
+"""Moving an existing entry from the single-bridge layout to one device per
+JetStream unit, or per Elegance load.
 
 This module only previews the change and prepares the unit devices. The move
 itself is one flag in the entry data: once it is set and the entry reloads,
@@ -17,7 +17,14 @@ from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from .const import CONF_LOAD_IDS, DOMAIN, MANUFACTURER
+from .const import (
+    CONF_LOAD_IDS,
+    CONF_SYSTEM_TYPE,
+    DOMAIN,
+    MANUFACTURER,
+    SYSTEM_ELEGANCE,
+)
+from .elegance_devices import load_identifier
 from .jetstream_devices import unit_addresses, unit_identifier, unit_name
 
 if TYPE_CHECKING:
@@ -47,11 +54,33 @@ def _bridge(hass: HomeAssistant, entry: ConfigEntry) -> dr.DeviceEntry | None:
     )
 
 
+def _is_elegance(entry: ConfigEntry) -> bool:
+    return entry.data.get(CONF_SYSTEM_TYPE) == SYSTEM_ELEGANCE
+
+
+def _addresses(entry: ConfigEntry) -> list[int]:
+    """What gets a device: Elegance loads, or JetStream units."""
+    if _is_elegance(entry):
+        return sorted(
+            idx for idx in entry.data.get(CONF_LOAD_IDS, []) if isinstance(idx, int)
+        )
+    return unit_addresses(entry.data)
+
+
+def _identifier(entry: ConfigEntry, idx: int) -> tuple[str, str]:
+    if _is_elegance(entry):
+        return load_identifier(entry.entry_id, idx)
+    return unit_identifier(entry.entry_id, idx)
+
+
 def _button_switch_rows(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> list[er.RegistryEntry]:
     registry = er.async_get(hass)
-    prefix = f"{entry.entry_id}_button_"
+    # JetStream button switches, or Elegance input switches. Scene switches
+    # have their own prefix and are never touched.
+    kind = "switch" if _is_elegance(entry) else "button"
+    prefix = f"{entry.entry_id}_{kind}_"
     return [
         row
         for row in er.async_entries_for_config_entry(registry, entry.entry_id)
@@ -105,7 +134,7 @@ def build_preview(hass: HomeAssistant, entry: ConfigEntry) -> TopologyPreview:
         if (row := _light_row(hass, entry, idx)) is not None and row.name
     ]
     return TopologyPreview(
-        units=len(unit_addresses(entry.data)),
+        units=len(_addresses(entry)),
         lights=len(loads),
         removed_switches=switches,
         renamed_lights=renamed,
@@ -129,8 +158,8 @@ def async_prepare_units(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if bridge is None:
         return
 
-    for idx in unit_addresses(entry.data):
-        identifier = unit_identifier(entry.entry_id, idx)
+    for idx in _addresses(entry):
+        identifier = _identifier(entry, idx)
         if dev_reg.async_get_device_by_identifier(identifier, entry.entry_id):
             continue
         light = _light_row(hass, entry, idx)
@@ -140,7 +169,7 @@ def async_prepare_units(hass: HomeAssistant, entry: ConfigEntry) -> None:
             naming = {"name": name}
         else:
             naming = {
-                "translation_key": "unit",
+                "translation_key": "load" if _is_elegance(entry) else "unit",
                 "translation_placeholders": {"id": f"{idx:03d}"},
             }
         device = dev_reg.async_get_or_create(
@@ -163,3 +192,54 @@ def async_prepare_units(hass: HomeAssistant, entry: ConfigEntry) -> None:
             preserve = getattr(er, "async_preserve_compat_name_as_alias", None)
             if preserve is not None:
                 preserve(hass, light.entity_id)
+
+
+LIGHT_NAMES_KEEP_MINE = "keep_mine"
+LIGHT_NAMES_FROM_FILE = "from_file"
+
+
+@callback
+def renamed_light_names(hass: HomeAssistant, entry: ConfigEntry) -> list[str]:
+    """Lights with a name stored on the entity: "entity: that name -> file name"."""
+    lines: list[str] = []
+    for idx in _addresses(entry):
+        row = _light_row(hass, entry, idx)
+        if row is not None and row.name:
+            file_name = unit_name(entry.options, idx) or f"{idx:03d}"
+            lines.append(f"{row.entity_id}: {row.name} \u2192 {file_name}")
+    return lines
+
+
+@callback
+def async_settle_light_names(
+    hass: HomeAssistant, entry: ConfigEntry, choice: str
+) -> None:
+    """Make each load's light the main entity of its device, shown once.
+
+    A light may carry a name stored on the entity itself (typed in, or left
+    from an older version). On its own device that name would be shown after
+    the device's: "North Garage Light Garage North - Lights". Each load device
+    holds exactly one light, so the light needs no name of its own. With
+    ``LIGHT_NAMES_KEEP_MINE`` the stored name becomes the device's name (as a
+    name set by the user, so the file's name stays underneath); with
+    ``LIGHT_NAMES_FROM_FILE`` it is dropped and the device keeps the file's
+    name. Run after the devices exist and before the layout flag is set.
+    """
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+    for idx in _addresses(entry):
+        row = _light_row(hass, entry, idx)
+        if row is None or not row.name:
+            continue
+        device = dev_reg.async_get_device_by_identifier(
+            _identifier(entry, idx), entry.entry_id
+        )
+        if device is None:
+            continue
+        if (
+            choice == LIGHT_NAMES_KEEP_MINE
+            and device.name_by_user is None
+            and row.name != device.name
+        ):
+            dev_reg.async_update_device(device.id, name_by_user=row.name)
+        ent_reg.async_update_entity(row.entity_id, name=None)
