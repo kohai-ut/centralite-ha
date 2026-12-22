@@ -32,7 +32,12 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pytest-homeassistant serialx ruff
+          pip install pytest-homeassistant
+          # Home Assistant pins its own dependencies in package_constraints.txt.
+          # Without it pip takes the newest of each, which can be a release the
+          # test plugin does not match (habluetooth did this in December 2026).
+          CONSTRAINTS=$(python -c "import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / 'package_constraints.txt')")
+          pip install -c "$CONSTRAINTS" pytest-homeassistant serialx ruff
       - name: Lint
         run: ruff check custom_components/ tests/
       - name: Run tests

@@ -101,4 +101,14 @@ The single-device layout keeps working and has no removal date. New features are
 
 ## Tested and not tested
 
-What was measured on a real Elegance panel is in the design notes: one press report and one release report per press however long it is held, no reports for an input with the option off, and the panel reporting presses sent to it. See [the design](../.hermes/plans/2026-12-02_193000-elegance-per-load-devices.md).
+Run on one real Elegance panel (73 loads, 30 named inputs, 22 scenes) before release:
+
+- the move from the single-device layout, including the name choice for lights that had their own name;
+- Reconfigure from the `.elg`, with nothing changed in the file;
+- a wall press recorded by the input's event entity;
+- a Tap from Home Assistant, with the panel's echo of it not recorded as a wall press;
+- the stuck-input warning, raised during a long hold and cleared at release.
+
+Not tested on hardware: Reconfigure with real differences in the file (new, missing or renamed items), Delete on a load device, a first-time import on v3.1, and an input wired as a contact (a door sensor).
+
+What was measured on the panel beforehand is in the design notes: one press report and one release report per press however long it is held, no reports for an input with the option off, and the panel reporting presses sent to it. See [the design](../.hermes/plans/2026-12-02_193000-elegance-per-load-devices.md).
